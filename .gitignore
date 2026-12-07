@@ -1,0 +1,7 @@
+﻿
+# Auto-added by Antigravity (large files >95MB / build caches)
+node_modules/
+.vs/
+__pycache__/
+FORA TEST.postman_collection.json
+

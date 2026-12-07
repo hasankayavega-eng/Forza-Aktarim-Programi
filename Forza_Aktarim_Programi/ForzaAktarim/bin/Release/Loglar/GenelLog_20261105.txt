@@ -1,0 +1,93 @@
+﻿[05.11.2026 20:06:47] [Arctos/A5 DB: Arctos/A5] [UYARI] [-] SQL Server bağlantısı henüz kurulamadı. Sol menüdeki 'SQL Bağlantısı'ndan ayarlarınızı kontrol edebilirsiniz.
+[05.11.2026 20:06:47] [Arctos/A5 DB: Arctos/A5] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 20:23:15] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 20:23:44] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] ═════════════════════════════════════════════════════════════
+[05.11.2026 20:23:44] [Arctos/A5 DB: DERDATA24102062] [UYARI] [-] 🔄 FORZA=0 SIFIRLAMA İŞLEMİ BAŞLATILDI: [F0114D0001] (DERDATA 2026 - 2026)
+[05.11.2026 20:23:44] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 🗄️ Veritabanı: [DERDATA24102062]
+[05.11.2026 20:23:45] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLSATFATBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:45] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLSATFATBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:46] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLALFATBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:46] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLALFATBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:46] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLSATIRSBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:46] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLSATIRSBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:46] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLALIRSBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:46] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLALIRSBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:47] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLSTKCIKBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:47] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLSTKCIKBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:47] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLSTKGIRBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:47] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLSTKGIRBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:47] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLCARIHAREKETLERI: FORZA kolonu eklendi.
+[05.11.2026 20:23:47] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLCARIHAREKETLERI: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLALSIPBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLALSIPBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLVERSIPBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLVERSIPBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLSAYIMCIKISBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLSAYIMCIKISBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLSAYIMGIRISBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:48] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLSAYIMGIRISBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:49] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLSBASLIK: FORZA kolonu eklendi.
+[05.11.2026 20:23:49] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLSBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:49] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLCARGIRHAREKET: FORZA kolonu eklendi.
+[05.11.2026 20:23:49] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLCARGIRHAREKET: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0114D0001TBLBANKAGENELHAREKET: FORZA kolonu eklendi.
+[05.11.2026 20:23:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0114D0001TBLBANKAGENELHAREKET: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 20:23:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] ─────────────────────────────────────────────────────────────
+[05.11.2026 20:23:50] [Arctos/A5 DB: DERDATA24102062] [UYARI] [-] 🎉 SIFIRLAMA TAMAMLANDI! 14 tabloda toplam 0 kaydın FORZA bayrağı sıfırlandı (FORZA = 0).
+[05.11.2026 21:10:54] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 21:11:15] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] FORZA=0 sıfırlama işlemi kullanıcı tarafından iptal edildi.
+[05.11.2026 21:12:32] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 21:18:41] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 21:18:43] [Arctos/A5 DB: DERDATA24102062] [UYARI] [-] ⚠️ Lütfen aktif firma ve dönemi seçiniz (Örn: FIRMA|DONEM). Liste boşsa önce 'Firma Seç' butonuna tıklayınız.
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] ═════════════════════════════════════════════════════════════
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [UYARI] [-] 🔄 FORZA=0 SIFIRLAMA İŞLEMİ (SESSİZ / KİLİTSİZ): [F0111D0004] (DERDATA 2013 - 2016)
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 🗄️ Veritabanı: [DERDATA24102062]
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLSATFATBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLSATFATBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLALFATBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLALFATBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLSATIRSBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:49] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLSATIRSBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLALIRSBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLALIRSBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLSTKCIKBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLSTKCIKBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLSTKGIRBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLSTKGIRBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLCARIHAREKETLERI: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLCARIHAREKETLERI: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLALSIPBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLALSIPBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLVERSIPBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLVERSIPBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLSAYIMCIKISBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLSAYIMCIKISBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLSAYIMGIRISBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLSAYIMGIRISBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLSBASLIK: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLSBASLIK: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLCARGIRHAREKET: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLCARGIRHAREKET: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BAŞARILI] [-]   ➕ F0111D0004TBLBANKAGENELHAREKET: FORZA kolonu eklendi.
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-]   ✔ F0111D0004TBLBANKAGENELHAREKET: FORZA = 0 yapıldı (0 kayıt sıfırlandı).
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] ─────────────────────────────────────────────────────────────
+[05.11.2026 21:18:50] [Arctos/A5 DB: DERDATA24102062] [UYARI] [-] 🎉 SIFIRLAMA TAMAMLANDI! 14 tabloda toplam 0 kaydın FORZA bayrağı sıfırlandı (FORZA = 0).
+[05.11.2026 21:24:41] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 21:37:54] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 21:44:39] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[05.11.2026 21:44:52] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 0, Eşleşen: 0, Farklı: 0, Eksik: 0
+[05.11.2026 21:44:55] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 0, Eşleşen: 0, Farklı: 0, Eksik: 0
+[05.11.2026 21:44:56] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 0, Eşleşen: 0, Farklı: 0, Eksik: 0
+[05.11.2026 21:44:56] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 0, Eşleşen: 0, Farklı: 0, Eksik: 0
+[05.11.2026 21:45:05] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:20] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:21] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:32] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:33] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:39] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:39] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:40] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:45:40] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:46:03] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:46:03] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 347, Eşleşen: 0, Farklı: 0, Eksik: 347
+[05.11.2026 21:46:22] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] 📊 Mutabakat Kontrolü Tamamlandı: [Cari Bakiyeleri] Toplam: 518, Eşleşen: 144, Farklı: 222, Eksik: 152

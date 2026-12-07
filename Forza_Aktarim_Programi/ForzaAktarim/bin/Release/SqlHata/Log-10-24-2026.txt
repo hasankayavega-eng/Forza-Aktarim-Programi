@@ -1,0 +1,64 @@
+----------------------------------------
+24.10.2026 10:42:42
+ select name AS ACIKLAMA,database_id AS IND  FROM  sys.databases WHERE  CASE         WHEN state_desc = 'ONLINE' THEN OBJECT_ID(QUOTENAME(name) + '.[dbo].[BranchWarehouses]', 'U') END IS NOT NULL 
+----------------------------------------
+----------------------------------------
+24.10.2026 10:42:42
+System.Data.SqlClient.SqlException (0x80131904): The operating system returned error 21(Aygıt hazır değil.) to SQL Server during a read at offset 0x000000001e8000 in file 'D:\DATA\VEGADBRAPOR.MDF'. Additional messages in the SQL Server error log and operating system error log may provide more detail. This is a severe system-level error condition that threatens database integrity and must be corrected immediately. Complete a full database consistency check (DBCC CHECKDB). This error can be caused by many factors; for more information, see SQL Server Books Online.
+   konum: System.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   konum: System.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   konum: System.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, Boolean callerHasConnectionLock, Boolean asyncClose)
+   konum: System.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   konum: System.Data.SqlClient.SqlDataReader.TryHasMoreRows(Boolean& moreRows)
+   konum: System.Data.SqlClient.SqlDataReader.TryReadInternal(Boolean setTimeout, Boolean& more)
+   konum: System.Data.SqlClient.SqlDataReader.Read()
+   konum: System.Data.Common.DataAdapter.FillLoadDataRow(SchemaMapping mapping)
+   konum: System.Data.Common.DataAdapter.FillFromReader(DataSet dataset, DataTable datatable, String srcTable, DataReaderContainer dataReader, Int32 startRecord, Int32 maxRecords, DataColumn parentChapterColumn, Object parentChapterValue)
+   konum: System.Data.Common.DataAdapter.Fill(DataTable[] dataTables, IDataReader dataReader, Int32 startRecord, Int32 maxRecords)
+   konum: System.Data.Common.DbDataAdapter.FillInternal(DataSet dataset, DataTable[] datatables, Int32 startRecord, Int32 maxRecords, String srcTable, IDbCommand command, CommandBehavior behavior)
+   konum: System.Data.Common.DbDataAdapter.Fill(DataTable[] dataTables, Int32 startRecord, Int32 maxRecords, IDbCommand command, CommandBehavior behavior)
+   konum: System.Data.Common.DbDataAdapter.Fill(DataTable dataTable)
+   konum: VeriVegaBaglanti.SqlIslemleri.VerileriTabloyaDoldur(String query)
+ClientConnectionId:ec1a8847-032f-4c48-9464-6ad935c2443c
+Error Number:823,State:2,Class:24
+----------------------------------------
+----------------------------------------
+24.10.2026 10:42:42
+System.Data.SqlClient.SqlException (0x80131904): The operating system returned error 21(Aygıt hazır değil.) to SQL Server during a read at offset 0x000000001e8000 in file 'D:\DATA\VEGADBRAPOR.MDF'. Additional messages in the SQL Server error log and operating system error log may provide more detail. This is a severe system-level error condition that threatens database integrity and must be corrected immediately. Complete a full database consistency check (DBCC CHECKDB). This error can be caused by many factors; for more information, see SQL Server Books Online.
+   konum: VeriVegaBaglanti.SqlIslemleri.VerileriTabloyaDoldur(String query)
+   konum: EsnafWebServis.Form1.VeritabanlariniDoldur() d:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\Form1.cs içinde: satır 863
+ClientConnectionId:ec1a8847-032f-4c48-9464-6ad935c2443c
+Error Number:823,State:2,Class:24
+----------------------------------------
+----------------------------------------
+24.10.2026 11:33:30
+ select name AS ACIKLAMA,database_id AS IND  FROM  sys.databases WHERE  CASE         WHEN state_desc = 'ONLINE' THEN OBJECT_ID(QUOTENAME(name) + '.[dbo].[BranchWarehouses]', 'U') END IS NOT NULL 
+----------------------------------------
+----------------------------------------
+24.10.2026 11:33:30
+System.Data.SqlClient.SqlException (0x80131904): The operating system returned error 21(Aygıt hazır değil.) to SQL Server during a read at offset 0x000000001e8000 in file 'D:\DATA\VEGADBRAPOR.MDF'. Additional messages in the SQL Server error log and operating system error log may provide more detail. This is a severe system-level error condition that threatens database integrity and must be corrected immediately. Complete a full database consistency check (DBCC CHECKDB). This error can be caused by many factors; for more information, see SQL Server Books Online.
+   konum: System.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   konum: System.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   konum: System.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, Boolean callerHasConnectionLock, Boolean asyncClose)
+   konum: System.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   konum: System.Data.SqlClient.SqlDataReader.TryHasMoreRows(Boolean& moreRows)
+   konum: System.Data.SqlClient.SqlDataReader.TryReadInternal(Boolean setTimeout, Boolean& more)
+   konum: System.Data.SqlClient.SqlDataReader.Read()
+   konum: System.Data.Common.DataAdapter.FillLoadDataRow(SchemaMapping mapping)
+   konum: System.Data.Common.DataAdapter.FillFromReader(DataSet dataset, DataTable datatable, String srcTable, DataReaderContainer dataReader, Int32 startRecord, Int32 maxRecords, DataColumn parentChapterColumn, Object parentChapterValue)
+   konum: System.Data.Common.DataAdapter.Fill(DataTable[] dataTables, IDataReader dataReader, Int32 startRecord, Int32 maxRecords)
+   konum: System.Data.Common.DbDataAdapter.FillInternal(DataSet dataset, DataTable[] datatables, Int32 startRecord, Int32 maxRecords, String srcTable, IDbCommand command, CommandBehavior behavior)
+   konum: System.Data.Common.DbDataAdapter.Fill(DataTable[] dataTables, Int32 startRecord, Int32 maxRecords, IDbCommand command, CommandBehavior behavior)
+   konum: System.Data.Common.DbDataAdapter.Fill(DataTable dataTable)
+   konum: VeriVegaBaglanti.SqlIslemleri.VerileriTabloyaDoldur(String query)
+ClientConnectionId:ccfb98b9-8e98-4211-bbb5-71f897fe5944
+Error Number:823,State:2,Class:24
+----------------------------------------
+----------------------------------------
+24.10.2026 11:33:30
+System.Data.SqlClient.SqlException (0x80131904): The operating system returned error 21(Aygıt hazır değil.) to SQL Server during a read at offset 0x000000001e8000 in file 'D:\DATA\VEGADBRAPOR.MDF'. Additional messages in the SQL Server error log and operating system error log may provide more detail. This is a severe system-level error condition that threatens database integrity and must be corrected immediately. Complete a full database consistency check (DBCC CHECKDB). This error can be caused by many factors; for more information, see SQL Server Books Online.
+   konum: VeriVegaBaglanti.SqlIslemleri.VerileriTabloyaDoldur(String query)
+   konum: EsnafWebServis.Form1.VeritabanlariniDoldur() d:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\Form1.cs içinde: satır 863
+ClientConnectionId:ccfb98b9-8e98-4211-bbb5-71f897fe5944
+Error Number:823,State:2,Class:24
+----------------------------------------

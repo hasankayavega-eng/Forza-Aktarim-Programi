@@ -1,0 +1,12 @@
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\bin\Debug\EsnafWebServis.exe.config
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\bin\Debug\EsnafWebServis.exe
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\bin\Debug\EsnafWebServis.pdb
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\bin\Debug\Newtonsoft.Json.dll
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\obj\Debug\EsnafWebServis.Form1.resources
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\obj\Debug\EsnafWebServis.Properties.Resources.resources
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\obj\Debug\EsnafWebServis.csproj.GenerateResource.Cache
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\obj\Debug\EsnafWebServis.exe
+D:\Basic Program\WebServis\EsnafWebServis\EsnafWebServis\obj\Debug\EsnafWebServis.pdb
+D:\Basic Program\WebServis\Trendayol_Sefim\EsnafWebServis\bin\Debug\EsnafWebServis.exe.config
+D:\Basic Program\WebServis\Trendayol_Sefim\EsnafWebServis\obj\Debug\EsnafWebServis.exe
+D:\Basic Program\WebServis\Trendayol_Sefim\EsnafWebServis\obj\Debug\EsnafWebServis.pdb

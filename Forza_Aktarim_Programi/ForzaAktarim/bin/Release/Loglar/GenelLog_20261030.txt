@@ -1,0 +1,1 @@
+﻿[30.10.2026 10:06:49] [Arctos/A5 DB: ARMADA] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.

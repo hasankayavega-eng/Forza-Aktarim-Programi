@@ -1,0 +1,56 @@
+﻿----------------------------------------
+05.11.2026 20:24:41.744
+firmalar Aktarim Başladi.
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.043
+firmalar Aktarim Bitti.
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.048
+Kullanici Aktarim Başladi.
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.080
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='ADMIN'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.145
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='VEGA'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.208
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='HAYRETTİN'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.276
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='SİBEL'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.334
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='MELTEM'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.403
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='ASLI'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.462
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='AYSEL'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.527
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='ALDEMİR'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.586
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='KORVET'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.650
+INSERT INTO [FORZADB].[dbo].[Users] ([FirstName],[LastName],[Email],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,PasswordHash,PasswordSalt,UserType,IsAdmin) select ISNULL(AD,USERNAME),ISNULL(SOYAD,USERNAME),USERNAME,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),(SELECT TOP 1 [PasswordHash] FROM FORZADB..Users where Status=1 and IsAdmin=1),(SELECT TOP 1 PasswordSalt FROM FORZADB..Users where Status=1 and IsAdmin=1),1,1 FROM DERDATA24102062..TBLUSERS WHERE USERNAME='SANAL'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:42.703
+Kullanici Aktarim Bitti.
+----------------------------------------

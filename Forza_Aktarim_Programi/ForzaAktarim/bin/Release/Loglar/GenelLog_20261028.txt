@@ -1,0 +1,4 @@
+﻿[28.10.2026 19:42:20] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[28.10.2026 19:45:48] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[28.10.2026 19:46:59] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[28.10.2026 20:02:16] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.

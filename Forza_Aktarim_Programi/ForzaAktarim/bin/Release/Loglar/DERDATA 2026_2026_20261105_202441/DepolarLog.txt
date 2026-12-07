@@ -1,0 +1,24 @@
+﻿----------------------------------------
+05.11.2026 20:24:42.709
+Depolar Aktarim Başladi.
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:43.176
+INSERT INTO [FORZADB].[dbo].[Warehouses] ([Name],[GroupCode],[Address],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt) select DEPOKODU,1,ADRES,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE() FROM DERDATA24102062..F0114TBLDEPOLAR WHERE DEPOKODU='MERKEZ'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:43.220
+INSERT INTO [FORZADB].[dbo].[Warehouses] ([Name],[GroupCode],[Address],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt) select DEPOKODU,1,ADRES,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE() FROM DERDATA24102062..F0114TBLDEPOLAR WHERE DEPOKODU='HURDA'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:43.250
+INSERT INTO [FORZADB].[dbo].[Warehouses] ([Name],[GroupCode],[Address],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt) select DEPOKODU,1,ADRES,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE() FROM DERDATA24102062..F0114TBLDEPOLAR WHERE DEPOKODU='TRANSFER'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:43.276
+INSERT INTO [FORZADB].[dbo].[Warehouses] ([Name],[GroupCode],[Address],[Status],CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt) select DEPOKODU,1,ADRES,ISNULL(STATUS,1),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE(),'163670c3-5604-41d7-25ee-08d9d1b8c1f0',GETDATE() FROM DERDATA24102062..F0114TBLDEPOLAR WHERE DEPOKODU='EMANET'
+----------------------------------------
+----------------------------------------
+05.11.2026 20:24:43.292
+Depolar Aktarim Bitti.
+----------------------------------------

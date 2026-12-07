@@ -1,0 +1,45 @@
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\bin\Debug\ForzaAktarimProgrami.exe.config
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\bin\Debug\ForzaAktarimProgrami.exe
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\bin\Debug\ForzaAktarimProgrami.pdb
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\bin\Debug\Newtonsoft.Json.dll
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\bin\Debug\VeriVegaBaglanti.dll
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\obj\Debug\EsnafWebServis.Form1.resources
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\obj\Debug\TrendyolProduct.Properties.Resources.resources
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\obj\Debug\ForzaAktarimProgrami.csproj.GenerateResource.Cache
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\obj\Debug\ForzaAktarimProgrami.exe
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\obj\Debug\ForzaAktarimProgrami.pdb
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.exe.config
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.exe
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.pdb
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaVegaSql.dll
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\Newtonsoft.Json.dll
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaVegaSql.pdb
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\EsnafWebServis.Form1.resources
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\TrendyolProduct.Properties.Resources.resources
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.csproj.GenerateResource.Cache
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.exe
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.pdb
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.exe.config
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.exe
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.pdb
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaVegaSql.dll
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\EsnafWebServis.Form1.resources
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\TrendyolProduct.Properties.Resources.resources
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.csproj.GenerateResource.Cache
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.exe
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.pdb
+d:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\Newtonsoft.Json.dll
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.csprojResolveAssemblyReference.cache
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\EsnafWebServis.SqlAyarForm.resources
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.exe.config
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.exe
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaAktarimProgrami.pdb
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\ForzaVegaSql.dll
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\bin\Debug\Newtonsoft.Json.dll
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\EsnafWebServis.Form1.resources
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\TrendyolProduct.Properties.Resources.resources
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\EsnafWebServis.SqlAyarForm.resources
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.csproj.GenerateResource.cache
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.exe
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.pdb
+d:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\obj\Debug\ForzaAktarimProgrami.csprojResolveAssemblyReference.cache

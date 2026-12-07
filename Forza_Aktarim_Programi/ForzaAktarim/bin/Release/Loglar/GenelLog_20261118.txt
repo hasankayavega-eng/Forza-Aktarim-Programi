@@ -1,0 +1,8 @@
+﻿[18.11.2026 08:15:35] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[18.11.2026 08:25:09] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[18.11.2026 08:28:43] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[18.11.2026 08:29:33] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[18.11.2026 09:08:48] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
+[18.11.2026 09:08:54] [Arctos/A5 DB: DERDATA24102062] [UYARI] [-] ⚡ Forza Redis önbelleği temizlendi! (0 önbellek anahtarı sıfırlandı, 5 ms)
+[18.11.2026 09:09:00] [Arctos/A5 DB: DERDATA24102062] [UYARI] [-] 🔄 Redis servisi yeniden başlatıldı (71 ms).
+[18.11.2026 10:42:04] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.

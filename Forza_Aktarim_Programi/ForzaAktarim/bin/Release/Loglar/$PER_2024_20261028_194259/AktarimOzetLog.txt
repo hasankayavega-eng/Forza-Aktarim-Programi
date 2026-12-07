@@ -1,0 +1,9 @@
+﻿[28.10.2026 19:42:59] [BİLGİ] [-] ═════════════════════════════════════════════════════════════
+[28.10.2026 19:42:59] [UYARI] [-] 🚀 Aktarım Başlatıldı: Firma [$PER] - Dönem [2024]
+[28.10.2026 19:42:59] [UYARI] [-] 🗄️ Aktarım Yöntemi: Doğrudan SQL Insert -> Hedef Db: [FORZADB]
+[28.10.2026 19:42:59] [BİLGİ] [-] ⚙️ Parametreler -> Vega Db: [CAZGIR] | Forza Db: [FORZADB] | Firma: [$PER] | Devir Tarihi: [28.10.2026]
+[28.10.2026 19:42:59] [UYARI] [-] 📁 Bu aktarım için özel Log Klasörü oluşturuldu: D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaAktarim\bin\Release\Loglar\$PER_2024_20261028_194259
+[28.10.2026 19:42:59] [UYARI] [-] 📋 SEÇİLEN MODÜLLER (0): 
+[28.10.2026 19:42:59] [BİLGİ] [-] ⚪ SEÇİLMEYEN MODÜLLER (20): firmalar, Kullancilar, Depolar, Subeler/Kasalar, Bankalar, Cariler, Cariler Genel, Stoklar, Stoklar  Genel, Stok Devir, Cari Devir, Belgeler, Banka Devir, Banka Hareketleri, Çek Devir, Senet Devir, Visa Devir, SeriNumaralar Devir, Kalan Siparişler, Kasa Hareketleri
+[28.10.2026 19:42:59] [BİLGİ] [-] ═════════════════════════════════════════════════════════════
+[28.10.2026 19:42:59] [UYARI] [-] 🎉 TÜM SEÇİLİ AKTARIMLAR BAŞARIYLA TAMAMLANDI! (0 check)

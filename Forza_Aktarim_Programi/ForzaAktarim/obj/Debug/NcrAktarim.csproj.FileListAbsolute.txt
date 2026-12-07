@@ -1,0 +1,16 @@
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\bin\Debug\NcrAktarim.exe.config
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\bin\Debug\NcrAktarim.exe
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\bin\Debug\NcrAktarim.pdb
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\bin\Debug\EfaturaConvert.dll
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\bin\Debug\Newtonsoft.Json.dll
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\bin\Debug\EfaturaConvert.pdb
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\obj\Debug\EsnafWebServis.Form1.resources
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\obj\Debug\TrendyolProduct.Properties.Resources.resources
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\obj\Debug\NcrAktarim.csproj.GenerateResource.Cache
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\obj\Debug\NcrAktarim.exe
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\obj\Debug\NcrAktarim.pdb
+D:\Basic Program\WebServis\Ncr_Aktarim\EsnafWebServis\obj\Debug\NcrAktarim.csprojResolveAssemblyReference.cache
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\bin\Debug\NcrAktarim.exe.config
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\obj\Debug\NcrAktarim.exe
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\obj\Debug\NcrAktarim.pdb
+D:\Basic Program\WebServis\Forza_Aktarim_Programi\EsnafWebServis\bin\Debug\ForzaAktarimProgrami.exe.config

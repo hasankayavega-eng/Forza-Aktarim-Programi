@@ -1,0 +1,14 @@
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaSetup\bin\Release\ForzaSetup.exe.config
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaSetup\bin\Release\ForzaSetup.exe
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaSetup\bin\Release\ForzaSetup.pdb
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.exe
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.pdb
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.SetupForm.resources
+D:\Basic Program\WebServis\Forzaktarim\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.csproj.GenerateResource.Cache
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaSetup\bin\Release\ForzaSetup.exe.config
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaSetup\bin\Release\ForzaSetup.exe
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaSetup\bin\Release\ForzaSetup.pdb
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.SetupForm.resources
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.csproj.GenerateResource.cache
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.exe
+D:\Antigravity\Forza_Api_Test\Forza_Aktarim_Programi\ForzaSetup\obj\Release\ForzaSetup.pdb

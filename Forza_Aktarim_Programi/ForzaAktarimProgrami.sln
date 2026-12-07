@@ -1,0 +1,39 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 2013
+VisualStudioVersion = 12.0.21005.1
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ForzaAktarimProgrami", "ForzaAktarim\ForzaAktarimProgrami.csproj", "{AD50057E-307F-4AD3-9CDA-21F634891D93}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ForzaSetup", "ForzaSetup\ForzaSetup.csproj", "{C8D9E0F1-2345-4ABC-89DE-1234567890AB}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		CD_ROM|Any CPU = CD_ROM|Any CPU
+		Debug|Any CPU = Debug|Any CPU
+		DVD-5|Any CPU = DVD-5|Any CPU
+		Release|Any CPU = Release|Any CPU
+		SingleImage|Any CPU = SingleImage|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.CD_ROM|Any CPU.ActiveCfg = Release|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.CD_ROM|Any CPU.Build.0 = Release|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.DVD-5|Any CPU.ActiveCfg = Debug|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.DVD-5|Any CPU.Build.0 = Debug|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.SingleImage|Any CPU.ActiveCfg = Release|Any CPU
+		{AD50057E-307F-4AD3-9CDA-21F634891D93}.SingleImage|Any CPU.Build.0 = Release|Any CPU
+		{C8D9E0F1-2345-4ABC-89DE-1234567890AB}.CD_ROM|Any CPU.ActiveCfg = Release|Any CPU
+		{C8D9E0F1-2345-4ABC-89DE-1234567890AB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8D9E0F1-2345-4ABC-89DE-1234567890AB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8D9E0F1-2345-4ABC-89DE-1234567890AB}.DVD-5|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8D9E0F1-2345-4ABC-89DE-1234567890AB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8D9E0F1-2345-4ABC-89DE-1234567890AB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8D9E0F1-2345-4ABC-89DE-1234567890AB}.SingleImage|Any CPU.ActiveCfg = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
