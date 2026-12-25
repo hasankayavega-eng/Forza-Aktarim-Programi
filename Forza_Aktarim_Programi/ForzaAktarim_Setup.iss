@@ -1,9 +1,9 @@
-; =====================================================================
+﻿; =====================================================================
 ; Forza Aktarım Programı - Inno Setup 6 Kurulum Scripti
 ; =====================================================================
 
 #define MyAppName "Forza Aktarım Programı"
-#define MyAppVersion "2.7.3"
+#define MyAppVersion "2.8.3"
 #define MyAppPublisher "Vega Yazılım / Forza"
 #define MyAppExeName "ForzaAktarimProgrami.exe"
 #define MyAppIcon "forza_solmenu_ust_icon.d80cc44d.ico"
@@ -46,6 +46,7 @@ Source: "ForzaAktarim\bin\Release\ForzaAktarimProgrami.exe.config"; DestDir: "{a
 Source: "ForzaVegaSql.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "ForzaAktarim\bin\Release\Newtonsoft.Json.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyAppIcon}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "BAYI_KULLANIM_KILAVUZU_VE_SURUM_NOTLARI.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppIcon}"

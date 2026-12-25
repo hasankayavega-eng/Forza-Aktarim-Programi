@@ -40,6 +40,7 @@ namespace ForzaServis
             this.btnNavRedis = new System.Windows.Forms.Button();
             this.btnNavSql = new System.Windows.Forms.Button();
             this.btnNavSurumGecmisi = new System.Windows.Forms.Button();
+            this.btnNavKilavuz = new System.Windows.Forms.Button();
             this.btnNavAyarlar = new System.Windows.Forms.Button();
             this.lblNavSection2 = new System.Windows.Forms.Label();
             this.btnNavApi = new System.Windows.Forms.Button();
@@ -426,6 +427,7 @@ namespace ForzaServis
             this.panelSidebar.Controls.Add(this.btnNavRedis);
             this.panelSidebar.Controls.Add(this.btnNavSql);
             this.panelSidebar.Controls.Add(this.btnNavSurumGecmisi);
+            this.panelSidebar.Controls.Add(this.btnNavKilavuz);
             this.panelSidebar.Controls.Add(this.btnNavAyarlar);
             this.panelSidebar.Controls.Add(this.lblNavSection2);
             this.panelSidebar.Controls.Add(this.btnNavApi);
@@ -461,7 +463,7 @@ namespace ForzaServis
             this.lblSidebarFooterText.Name = "lblSidebarFooterText";
             this.lblSidebarFooterText.Size = new System.Drawing.Size(190, 22);
             this.lblSidebarFooterText.TabIndex = 40;
-            this.lblSidebarFooterText.Text = "Vega Yazılım / Forza Entegratör v2.7.3";
+            this.lblSidebarFooterText.Text = "Vega Yazılım / Forza Entegratör v2.8.0";
             this.lblSidebarFooterText.TextAlign = System.Drawing.ContentAlignment.TopCenter;
             // 
             // pictureBox1
@@ -482,7 +484,7 @@ namespace ForzaServis
             this.btnNavKapat.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnNavKapat.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(162)));
             this.btnNavKapat.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(220)))), ((int)(((byte)(38)))), ((int)(((byte)(38)))));
-            this.btnNavKapat.Location = new System.Drawing.Point(10, 554);
+            this.btnNavKapat.Location = new System.Drawing.Point(10, 592);
             this.btnNavKapat.Name = "btnNavKapat";
             this.btnNavKapat.Size = new System.Drawing.Size(195, 38);
             this.btnNavKapat.TabIndex = 8;
@@ -499,7 +501,7 @@ namespace ForzaServis
             this.btnNavRedis.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnNavRedis.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(162)));
             this.btnNavRedis.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(180)))), ((int)(((byte)(83)))), ((int)(((byte)(9)))));
-            this.btnNavRedis.Location = new System.Drawing.Point(10, 508);
+            this.btnNavRedis.Location = new System.Drawing.Point(10, 548);
             this.btnNavRedis.Name = "btnNavRedis";
             this.btnNavRedis.Size = new System.Drawing.Size(195, 38);
             this.btnNavRedis.TabIndex = 9;
@@ -533,13 +535,29 @@ namespace ForzaServis
             this.btnNavSurumGecmisi.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnNavSurumGecmisi.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(162)));
             this.btnNavSurumGecmisi.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(71)))), ((int)(((byte)(85)))), ((int)(((byte)(105)))));
-            this.btnNavSurumGecmisi.Location = new System.Drawing.Point(10, 462);
+            this.btnNavSurumGecmisi.Location = new System.Drawing.Point(10, 504);
             this.btnNavSurumGecmisi.Name = "btnNavSurumGecmisi";
             this.btnNavSurumGecmisi.Size = new System.Drawing.Size(195, 38);
             this.btnNavSurumGecmisi.TabIndex = 8;
-            this.btnNavSurumGecmisi.Text = "  📜  Sürüm Geçmişi (v2.7.3)";
+            this.btnNavSurumGecmisi.Text = "  📜  Sürüm Geçmişi (v2.8.0)";
             this.btnNavSurumGecmisi.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this.btnNavSurumGecmisi.UseVisualStyleBackColor = false;
+            // 
+            // btnNavKilavuz
+            // 
+            this.btnNavKilavuz.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(238)))), ((int)(((byte)(242)))), ((int)(((byte)(255)))));
+            this.btnNavKilavuz.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnNavKilavuz.FlatAppearance.BorderSize = 0;
+            this.btnNavKilavuz.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnNavKilavuz.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(162)));
+            this.btnNavKilavuz.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(79)))), ((int)(((byte)(70)))), ((int)(((byte)(229)))));
+            this.btnNavKilavuz.Location = new System.Drawing.Point(10, 462);
+            this.btnNavKilavuz.Name = "btnNavKilavuz";
+            this.btnNavKilavuz.Size = new System.Drawing.Size(195, 38);
+            this.btnNavKilavuz.TabIndex = 8;
+            this.btnNavKilavuz.Text = "  📖  Kullanım Kılavuzu";
+            this.btnNavKilavuz.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this.btnNavKilavuz.UseVisualStyleBackColor = false;
             // 
             // btnNavAyarlar
             // 
@@ -581,7 +599,7 @@ namespace ForzaServis
             this.btnNavApi.Name = "btnNavApi";
             this.btnNavApi.Size = new System.Drawing.Size(195, 38);
             this.btnNavApi.TabIndex = 5;
-            this.btnNavApi.Text = "  🌐  Forza API Test";
+            this.btnNavApi.Text = "  🌐  Forza API Bağlantısı";
             this.btnNavApi.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this.btnNavApi.UseVisualStyleBackColor = false;
             this.btnNavApi.Click += new System.EventHandler(this.btnNavApi_Click);
@@ -704,7 +722,7 @@ namespace ForzaServis
             this.lblSidebarLogoVer.Name = "lblSidebarLogoVer";
             this.lblSidebarLogoVer.Size = new System.Drawing.Size(113, 12);
             this.lblSidebarLogoVer.TabIndex = 2;
-            this.lblSidebarLogoVer.Text = "v2.7.3 (Vega & Forza Suite)";
+            this.lblSidebarLogoVer.Text = "v2.8.0 (Vega & Forza Suite)";
             // 
             // lblSidebarLogoText
             // 
@@ -2694,8 +2712,6 @@ namespace ForzaServis
             // 
             this.tabApi.AutoScroll = true;
             this.tabApi.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(248)))), ((int)(((byte)(250)))), ((int)(((byte)(252)))));
-            this.tabApi.Controls.Add(this.pnlApiResponseCard);
-            this.tabApi.Controls.Add(this.pnlApiRequestCard);
             this.tabApi.Controls.Add(this.pnlApiAuthCard);
             this.tabApi.Location = new System.Drawing.Point(4, 5);
             this.tabApi.Name = "tabApi";
@@ -2720,6 +2736,7 @@ namespace ForzaServis
             this.pnlApiResponseCard.Name = "pnlApiResponseCard";
             this.pnlApiResponseCard.Size = new System.Drawing.Size(1650, 832);
             this.pnlApiResponseCard.TabIndex = 2;
+            this.pnlApiResponseCard.Visible = false;
             // 
             // txtApiResponse
             // 
@@ -2813,6 +2830,7 @@ namespace ForzaServis
             this.pnlApiRequestCard.Name = "pnlApiRequestCard";
             this.pnlApiRequestCard.Size = new System.Drawing.Size(1650, 275);
             this.pnlApiRequestCard.TabIndex = 1;
+            this.pnlApiRequestCard.Visible = false;
             // 
             // btnApiClearRequest
             // 
@@ -3141,8 +3159,7 @@ namespace ForzaServis
             this.lblApiAuthDesc.Name = "lblApiAuthDesc";
             this.lblApiAuthDesc.Size = new System.Drawing.Size(510, 13);
             this.lblApiAuthDesc.TabIndex = 1;
-            this.lblApiAuthDesc.Text = "Postman koleksiyonundaki /api/auth/login endpointi üzerinden kullanıcı adı ve şif" +
-    "re ile token alır.";
+            this.lblApiAuthDesc.Text = "Forza Web Servis adresini, kullanıcı adı ve şifre bilgilerini girerek bağlantıyı doğrulayın.";
             // 
             // lblApiAuthTitle
             // 
@@ -3153,7 +3170,7 @@ namespace ForzaServis
             this.lblApiAuthTitle.Name = "lblApiAuthTitle";
             this.lblApiAuthTitle.Size = new System.Drawing.Size(378, 19);
             this.lblApiAuthTitle.TabIndex = 0;
-            this.lblApiAuthTitle.Text = "🔑 1. Forza Web API Kimlik Doğrulama (Login / Token)";
+            this.lblApiAuthTitle.Text = "🔑 Forza Web API Bağlantı ve Kimlik Doğrulama";
             // 
             // panelHeader
             // 
@@ -3417,7 +3434,8 @@ namespace ForzaServis
             "SeriNumaralar Devir",
             "Kalan Siparişler",
             "Kasa Hareketleri",
-            "Proforma Fatura"});
+            "Proforma Fatura",
+            "Depo Hareket Fişi"});
             this.checkedListBox1.Location = new System.Drawing.Point(14, 76);
             this.checkedListBox1.MultiColumn = true;
             this.checkedListBox1.Name = "checkedListBox1";
@@ -4761,6 +4779,7 @@ namespace ForzaServis
         private System.Windows.Forms.Label label10;
         private System.Windows.Forms.Button buttonSqlAyar;
         private System.Windows.Forms.Button btnNavKapat;
+        private System.Windows.Forms.Button btnNavKilavuz;
         private System.Windows.Forms.Button btnNavApi;
         private System.Windows.Forms.TabPage tabApi;
         private System.Windows.Forms.TabPage tabKontrol;

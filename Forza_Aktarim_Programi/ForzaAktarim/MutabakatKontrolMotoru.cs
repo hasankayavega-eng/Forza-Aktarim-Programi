@@ -71,11 +71,26 @@ namespace TrendyolProduct
                     WHERE CustomerNumber IS NOT NULL AND CustomerNumber <> ''{1}", forzaDb, bFilter);
 
                 DataTable dtForza = null;
-                try
+                try { dtForza = SqlIslemleri.VerileriTabloyaDoldur(forzaSql); } catch { }
+
+                if ((dtForza == null || dtForza.Rows.Count == 0) && !string.IsNullOrEmpty(bFilter))
                 {
-                    dtForza = SqlIslemleri.VerileriTabloyaDoldur(forzaSql);
+                    try
+                    {
+                        string forzaSqlNoBiz = string.Format(@"
+                            SELECT 
+                                RTRIM(LTRIM(CustomerNumber)) AS Kod,
+                                ISNULL(CustomerName, '') AS Tanim,
+                                ISNULL(CurrencyUnitName, 'TL') AS ParaBirimi,
+                                CAST(ISNULL(DOVIZBAKIYE, ISNULL(TRYBAKIYE, 0)) AS decimal(18,2)) AS ForzaBakiye
+                            FROM [{0}]..[TemplateCustomerBalanceSummeriesView] WITH (NOLOCK)
+                            WHERE CustomerNumber IS NOT NULL AND CustomerNumber <> ''", forzaDb);
+                        dtForza = SqlIslemleri.VerileriTabloyaDoldur(forzaSqlNoBiz);
+                    }
+                    catch { }
                 }
-                catch 
+
+                if (dtForza == null || dtForza.Rows.Count == 0)
                 {
                     try
                     {
@@ -86,7 +101,7 @@ namespace TrendyolProduct
                                 'TL' AS ParaBirimi,
                                 CAST(ISNULL(TRYBAKIYE, 0) AS decimal(18,2)) AS ForzaBakiye
                             FROM [{0}]..[TemplateCustomerBalanceSummeriesView] WITH (NOLOCK)
-                            WHERE CustomerNumber IS NOT NULL AND CustomerNumber <> ''{1}", forzaDb, bFilter);
+                            WHERE CustomerNumber IS NOT NULL AND CustomerNumber <> ''", forzaDb);
                         dtForza = SqlIslemleri.VerileriTabloyaDoldur(forzaSqlFallback);
                     }
                     catch { }
@@ -102,7 +117,7 @@ namespace TrendyolProduct
                         string tanim = row["Tanim"] != null && row["Tanim"] != DBNull.Value ? row["Tanim"].ToString() : "";
                         string pb = row.Table.Columns.Contains("ParaBirimi") && row["ParaBirimi"] != null && row["ParaBirimi"] != DBNull.Value ? row["ParaBirimi"].ToString().Trim() : "TL";
                         decimal bakiye = row["ForzaBakiye"] != null && row["ForzaBakiye"] != DBNull.Value ? Convert.ToDecimal(row["ForzaBakiye"]) : 0m;
-                        
+
                         string key = kod + "_" + NormalizeParaBirimi(pb);
                         forzaDict[key] = new ForzaBakiyeKayit(tanim, bakiye, pb);
                     }
@@ -577,12 +592,12 @@ namespace TrendyolProduct
                         }
 
                         decimal fark = vegaBakiye - forzaBakiye;
-                        MutabakatDurumu durum = !forzaVar 
-                            ? MutabakatDurumu.ForzadaYok 
+                        MutabakatDurumu durum = !forzaVar
+                            ? MutabakatDurumu.ForzadaYok
                             : (Math.Abs(fark) < 0.01m ? MutabakatDurumu.Esit : MutabakatDurumu.FarkVar);
 
-                        string durumMetni = !forzaVar 
-                            ? "⚠️ Forza'da Yok" 
+                        string durumMetni = !forzaVar
+                            ? "⚠️ Forza'da Yok"
                             : (Math.Abs(fark) < 0.01m ? "✔ Uyuşuyor" : string.Format("❌ Fark Var ({0:N2})", fark));
 
                         sonuclar.Add(new MutabakatSatirModel
@@ -754,12 +769,12 @@ namespace TrendyolProduct
                         if (forzaVar) islenenKasalar.Add(kod);
 
                         decimal fark = vegaBakiye - forzaBakiye;
-                        MutabakatDurumu durum = !forzaVar 
-                            ? MutabakatDurumu.ForzadaYok 
+                        MutabakatDurumu durum = !forzaVar
+                            ? MutabakatDurumu.ForzadaYok
                             : (Math.Abs(fark) < 0.01m ? MutabakatDurumu.Esit : MutabakatDurumu.FarkVar);
 
-                        string durumMetni = !forzaVar 
-                            ? "⚠️ Forza'da Yok" 
+                        string durumMetni = !forzaVar
+                            ? "⚠️ Forza'da Yok"
                             : (Math.Abs(fark) < 0.01m ? "✔ Uyuşuyor" : string.Format("❌ Fark Var ({0:N2})", fark));
 
                         sonuclar.Add(new MutabakatSatirModel
@@ -987,7 +1002,8 @@ namespace TrendyolProduct
             // Varsayılan sıralama: Önce Uyuşmayanlar/Farklılar, sonra Tarihe göre (en yeni en üstte)
             sonuclar = sonuclar
                 .OrderBy(x => x.Durum == MutabakatDurumu.Esit ? 1 : 0)
-                .ThenByDescending(x => {
+                .ThenByDescending(x =>
+                {
                     DateTime dt;
                     if (DateTime.TryParseExact((x.EkBilgi ?? "").Trim(), "dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out dt))
                         return dt;

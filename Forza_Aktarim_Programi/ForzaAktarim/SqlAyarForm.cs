@@ -29,6 +29,26 @@ namespace ForzaServis
             }
         }
 
+        public static string AktifUdlVeritabani()
+        {
+            try
+            {
+                string yol = UdlDosyaYolu;
+                if (string.IsNullOrEmpty(yol) || !File.Exists(yol)) return "";
+                string icerik = File.ReadAllText(yol);
+                foreach (string parca in icerik.Split(';'))
+                {
+                    int eq = parca.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = parca.Substring(0, eq).Trim();
+                    if (string.Equals(k, "Initial Catalog", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "Database", StringComparison.OrdinalIgnoreCase))
+                        return parca.Substring(eq + 1).Trim();
+                }
+            }
+            catch { }
+            return "";
+        }
+
         public static string UdlDosyaYolu
         {
             get
@@ -68,6 +88,105 @@ namespace ForzaServis
         public SqlAyarForm()
         {
             InitializeComponent();
+            try
+            {
+                Button btnUdlOku = new Button();
+                btnUdlOku.Text = "UDL Oku";
+                btnUdlOku.Size = new Size(88, btnTest.Height);
+                btnUdlOku.Location = new Point(btnTest.Right + 8, btnTest.Top);
+                btnUdlOku.BackColor = Color.FromArgb(241, 245, 249);
+                btnUdlOku.FlatStyle = FlatStyle.Flat;
+                btnUdlOku.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
+                btnUdlOku.Cursor = Cursors.Hand;
+                btnUdlOku.Click += btnUdlOku_Click;
+                this.Controls.Add(btnUdlOku);
+            }
+            catch { }
+        }
+
+        private void btnUdlOku_Click(object sender, EventArgs e)
+        {
+            string varsayilanYol = @"C:\Program Files\Common Files\System\Ole DB\Data Links\vegacon.udl";
+            string varsayilanYol86 = @"C:\Program Files (x86)\Common Files\System\Ole DB\Data Links\vegacon.udl";
+            string secilenDosya = null;
+
+            if (File.Exists(varsayilanYol))
+                secilenDosya = varsayilanYol;
+            else if (File.Exists(varsayilanYol86))
+                secilenDosya = varsayilanYol86;
+            else
+            {
+                using (OpenFileDialog ofd = new OpenFileDialog())
+                {
+                    ofd.Title = "UDL Dosyası Seç (vegacon.udl)";
+                    ofd.Filter = "UDL Dosyaları (*.udl)|*.udl|Tüm Dosyalar (*.*)|*.*";
+                    ofd.FileName = "vegacon.udl";
+                    if (Directory.Exists(@"C:\Program Files\Common Files\System\Ole DB\Data Links"))
+                        ofd.InitialDirectory = @"C:\Program Files\Common Files\System\Ole DB\Data Links";
+                    else if (Directory.Exists(@"C:\ARCTOS"))
+                        ofd.InitialDirectory = @"C:\ARCTOS";
+
+                    if (ofd.ShowDialog(this) != DialogResult.OK) return;
+                    secilenDosya = ofd.FileName;
+                }
+            }
+
+            try
+            {
+                string icerik = File.ReadAllText(secilenDosya);
+                    string sunucu = "", db = "", kul = "sa", sifre = "";
+                    bool winAuth = false;
+
+                    foreach (string satir in icerik.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (satir.IndexOf("Data Source", StringComparison.OrdinalIgnoreCase) < 0 &&
+                            satir.IndexOf("Server", StringComparison.OrdinalIgnoreCase) < 0 &&
+                            satir.IndexOf("Provider=", StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+
+                        foreach (string parca in satir.Split(';'))
+                        {
+                            int eq = parca.IndexOf('=');
+                            if (eq <= 0) continue;
+                            string k = parca.Substring(0, eq).Trim();
+                            string v = parca.Substring(eq + 1).Trim().Trim('"');
+
+                            if (string.Equals(k, "Data Source", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "Server", StringComparison.OrdinalIgnoreCase))
+                                sunucu = v;
+                            else if (string.Equals(k, "Initial Catalog", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "Database", StringComparison.OrdinalIgnoreCase))
+                                db = v;
+                            else if (string.Equals(k, "User ID", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "UID", StringComparison.OrdinalIgnoreCase))
+                                kul = v;
+                            else if (string.Equals(k, "Password", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "PWD", StringComparison.OrdinalIgnoreCase))
+                                sifre = v;
+                            else if (string.Equals(k, "Integrated Security", StringComparison.OrdinalIgnoreCase) &&
+                                     (v.Equals("SSPI", StringComparison.OrdinalIgnoreCase) || v.Equals("True", StringComparison.OrdinalIgnoreCase)))
+                                winAuth = true;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(sunucu)) txtSunucu.Text = sunucu;
+                    cmbDogrulama.SelectedIndex = winAuth ? 1 : 0;
+                    ArayuzGuncelle();
+                    if (!winAuth)
+                    {
+                        txtKullanici.Text = kul;
+                        txtSifre.Text = sifre;
+                    }
+                    if (!string.IsNullOrEmpty(db))
+                    {
+                        if (!cmbVeritabani.Items.Contains(db)) cmbVeritabani.Items.Add(db);
+                        cmbVeritabani.Text = db;
+                    }
+
+                    lblDurum.Text = "✓ " + Path.GetFileName(secilenDosya) + " okundu. 'Kaydet ve Bağlan' ile uygulayabilirsiniz.";
+                    lblDurum.ForeColor = Color.DarkGreen;
+                }
+                catch (Exception ex)
+                {
+                    lblDurum.Text = "✗ UDL okunamadı: " + ex.Message;
+                    lblDurum.ForeColor = Color.Red;
+                }
         }
 
         private void SqlAyarForm_Load(object sender, EventArgs e)
@@ -320,6 +439,14 @@ namespace ForzaServis
             bool gecerli = BaglantiTestEt(ayar.Sunucu, ayar.Veritabani, ayar.KullaniciAdi, ayar.Sifre, ayar.WindowsDogrulama, out hata);
             if (!gecerli && !ayar.WindowsDogrulama)
             {
+                // Sunucu erişilemezse (ağ/timeout hatası) şifre varyasyonlarını deneyip açılışı dondurma
+                bool sifreHatasi = !string.IsNullOrEmpty(hata) &&
+                    (hata.IndexOf("Login failed", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     hata.IndexOf("oturum", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     hata.IndexOf("18456", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (!sifreHatasi)
+                    return false;
+
                 // Fallback 1: Şifre büyük/küçük harf varyasyonları (örn. Vega1234 <-> vega1234)
                 if (!string.IsNullOrEmpty(ayar.Sifre))
                 {

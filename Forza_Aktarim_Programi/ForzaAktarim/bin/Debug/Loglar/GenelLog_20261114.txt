@@ -1,2 +1,0 @@
-﻿[14.11.2026 08:20:55] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.
-[14.11.2026 08:28:47] [Arctos/A5 DB: DERDATA24102062] [BİLGİ] [-] Program hazır. Aktarım seçeneklerini belirleyip 'Verileri Aktar'a basınız.

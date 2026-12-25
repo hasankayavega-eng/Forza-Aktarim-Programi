@@ -10,6 +10,46 @@ namespace ForzaServis
         public SurumGecmisiForm()
         {
             InitializeComponent();
+            try
+            {
+                Button btnKilavuzAc = new Button();
+                btnKilavuzAc.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                btnKilavuzAc.BackColor = Color.FromArgb(238, 242, 255);
+                btnKilavuzAc.ForeColor = Color.FromArgb(79, 70, 229);
+                btnKilavuzAc.FlatStyle = FlatStyle.Flat;
+                btnKilavuzAc.FlatAppearance.BorderColor = Color.FromArgb(199, 210, 254);
+                btnKilavuzAc.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
+                btnKilavuzAc.Cursor = Cursors.Hand;
+                btnKilavuzAc.Size = new Size(148, 32);
+                btnKilavuzAc.Location = new Point(306, 12);
+                btnKilavuzAc.Text = "📖 Kullanım Kılavuzu";
+                btnKilavuzAc.Click += delegate
+                {
+                    using (var frm = new KullanimKilavuzuForm())
+                    {
+                        frm.ShowDialog(this);
+                    }
+                };
+                this.pnlFooter.Controls.Add(btnKilavuzAc);
+
+                Button btnGuncelleKontrol = new Button();
+                btnGuncelleKontrol.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                btnGuncelleKontrol.BackColor = Color.FromArgb(16, 185, 129);
+                btnGuncelleKontrol.ForeColor = Color.White;
+                btnGuncelleKontrol.FlatStyle = FlatStyle.Flat;
+                btnGuncelleKontrol.FlatAppearance.BorderSize = 0;
+                btnGuncelleKontrol.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
+                btnGuncelleKontrol.Cursor = Cursors.Hand;
+                btnGuncelleKontrol.Size = new Size(165, 32);
+                btnGuncelleKontrol.Location = new Point(132, 12);
+                btnGuncelleKontrol.Text = "🔄 Güncelleme Kontrol Et";
+                btnGuncelleKontrol.Click += delegate
+                {
+                    GitHubGuncelleme.GuncellemeKontrolEtAsync(this, false);
+                };
+                this.pnlFooter.Controls.Add(btnGuncelleKontrol);
+            }
+            catch { }
         }
 
         private void SurumGecmisiForm_Load(object sender, EventArgs e)
@@ -24,7 +64,57 @@ namespace ForzaServis
                 rtbHistory.Clear();
                 rtbHistory.Margin = new Padding(12);
 
-                EkleBaslik("SÜRÜM v2.7.3 (25 Kasım 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleBaslik("SÜRÜM v2.8.3 (25 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleSatir("• [YENİ] GitHub Otomatik Güncelleme Sistemi:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Program açılışında arka planda GitHub Releases üzerinden yeni sürüm kontrol edilir; yeni sürüm varsa sürüm notlarıyla birlikte tek tıkla otomatik indirip günceller.");
+                EkleSatir("    - Sürüm Geçmişi penceresine '🔄 Güncelleme Kontrol Et' butonu eklendi.");
+                EkleSatir("• [YENİ] ⚡ Hızlı Aktarım (Set-Based Batch SQL) Motoru:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Milyonluk veritabanları için Belgeler, Cari Bordrolar, Depo Hareket Fişi, Stok Devir ve Cari Devir modülleri 10.000 / 50.000'lik atomik SQL paketleriyle 100x hızlandırıldı.");
+                EkleSatir("    - Otomatik Transaction Log Koruması: Hedef Forza DB otomatik SIMPLE moda alınır ve her 5 pakette bir CHECKPOINT + DBCC SHRINKFILE çalıştırılır.");
+                EkleSatir("• [YENİ] Depo Hareket Fişi, UDL Oku & Mutabakat Fark Teşhis Ekranı:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Depo Hareket Fişi (TBLDEPOHARBASLIK/HAREKET -> DepÇık) çift taraflı depo giriş/çıkış ve SqlTransaction Rollback koruması ile eklendi.");
+                EkleSatir("    - SQL Bağlantısı ekranına tek tıkla vegacon.udl okuyan 'UDL Oku' butonu ve Mutabakat ekranına çift tıkla fark teşhis penceresi eklendi.");
+                EkleSatir("• [DÜZELTME] Evrensel Null / KUR=0 Koruması ve Belge Tipi Doğrulaması:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Normal SQL, Hızlı Batch SQL, Web API ve Otomatik Servis genelinde NULL string, boş PARABIRIMI (-> TL) ve KUR=0 (-> 1) koruması ile Banka Hareketleri satır bazlı hata izolasyonu eklendi.");
+                EkleSatir("    - Tüm DocumentTypes.ShortName eşleştirmeleri (SatFat, AlFat, Alİade, SatIade, CarGir, CarÇık vb.) birebir doğrulandı.\n");
+
+                EkleBaslik("SÜRÜM v2.8.2 (17 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
+                EkleSatir("• [DÜZELTME] SQL Cari Devir ve Banka Devir Yönlendirmesi:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Doğrudan SQL Insert modunda 'Cari Devir' seçildiğinde CariBakiye yerine BankaBakiye çağrılmasına yol açan switch hatası giderildi.");
+                EkleSatir("    - Ana aktarım akışında eksik olan 'Banka Devir' bloğu hem SQL (BankaBakiye) hem Web Servis (BankaDevirAktar) için ayrı ayrı devreye alındı.");
+                EkleSatir("• [YENİ] API Tarafında Eksik Modül Bağlantıları Tamamlandı:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Web Servis (Forza API) modunda 'Kullanıcılar' (KullaniciAktar), 'Banka Devir' (BankaDevirAktar), 'Çek Devir' (EvrakDevirAktar / IZAHAT=2) ve 'Senet Devir' (EvrakDevirAktar / IZAHAT=3) doğrudan gerçek API uçlarına bağlandı.");
+                EkleSatir("• [DÜZELTME] API Mutabakat Sayfalama Limiti Kaldırıldı:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Büyük veritabanlarında Cari ve Stok API mutabakatındaki 10.000 kayıt ve Belge mutabakatındaki 3.000 kayıt sınırı kaldırılarak 500 sayfaya kadar (500.000 kayıt) otomatik sayfalamalı hale getirildi.");
+                EkleSatir("• [DÜZELTME] Otomatik Servis Çakışma Koruması:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Otomatik Servis görevleri çalışırken Application.DoEvents sırasında ikinci bir görevin üst üste başlamasını engelleyen '_aktarimDevamEdiyor' kilidi aktif edildi.\n");
+
+                EkleBaslik("SÜRÜM v2.8.0 (13 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
+                EkleSatir("• [YENİ] Forza Bulut / Web Servis (REST API) Tam Kapsamlı Aktarım Motoru:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Forza veritabanına doğrudan SQL erişimi olmayan bulut ve uzak sunucular için '🌐 Web Servis (Forza API)' yöntemi uçtan uca yenilendi.");
+                EkleSatir("    - 17 aktarım modülü doğrudan Forza Web API üzerinden çalışır: Kullanıcılar, Depolar, Şubeler/Kasalar, Bankalar, Cariler Genel, Stoklar Genel, Stok Devir, Cari Devir, Belgeler (Fatura/İrsaliye/Stok Fişleri + Cari Bordro Hareketleri), Banka Devir, Banka Hareketleri, Çek Devir, Senet Devir, Visa Devir, Kalan Siparişler, Kasa Hareketleri ve Proforma Fatura.");
+                EkleSatir("    - Akıllı Modül Kilidi: 'Web Servis (Forza API)' seçildiğinde desteklenen 17 modül otomatik aktif gelir; 'Doğrudan SQL Insert' moduna geçildiğinde tüm 21 modül serbestçe seçilebilir.");
+                EkleSatir("• [YENİ] Stok ve Cari Kartlarda Özel Kodlar, Birimler, Barkodlar ve Fiyatlar (API):", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Stok Özel Kod 1..20 ve Cari Özel Kod 1..7 değerleri Forza Kategori Etiketleri (CategoryLables) ve Kategorileri (Categories) altında otomatik açılıp kartlara bağlanır.");
+                EkleSatir("    - Stok birimlerine ait 6 kademe Satış Fiyatı (SATISFIYATI1..6), Alış Fiyatı ve Maliyet bilgileri varsayılan fiyat listelerine otomatik aktarılır.");
+                EkleSatir("    - 'Firma Bazlı' işaretlenmediğinde stok ve cari kartlar tüm Forza firmalarında dolu ve ortak açılacak şekilde senkronize edilir.");
+                EkleSatir("• [YENİ] Stok, Cari, Banka, Çek, Senet, Visa Devir ve Kalan Siparişler (API & SQL):", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Eksik Tanım Otomatik Açma: Devir ve sipariş aktarımları sırasında Forza'da henüz açılmamış Depo, Birim veya Banka kodu varsa aktarım durmaz; ilgili depo/banka otomatik oluşturulup işlem tamamlanır.");
+                EkleSatir("    - Çek, Senet ve Visa Devir: Vega'da Takip No, Belge No veya Keşide Yeri boş bırakılmış çek-senet kayıtlarına otomatik yedek değer atanır; tahsil edilmemiş POS/Visa alacakları (STATUS=27) 'Tahsil Edilecek' durumu ile aktarılır.");
+                EkleSatir("    - Kalan Siparişler (API): Açık (AK=0) alınan ve verilen siparişlerin (e-ticaret siparişleri dahil) yalnızca sevk edilmemiş kalan miktarları orantılı tutar/KDV hesabıyla Forza Alınan/Verilen Sipariş kartlarına aktarılır.");
+                EkleSatir("    - Mükerrer Koruma (Idempotent Aktarım): Aynı aktarım tekrar çalıştırıldığında mevcut kartlar güncellenir, daha önce aktarılmış devir fişleri/bordroları ve siparişler mükerrer kayıt açmadan güvenle atlanır.");
+                EkleSatir("• [PERFORMANS] Yüksek Hızlı Paralel API Gönderimi ve Aktarım Öncesi Onay:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - 16 kanallı paralel gönderim (Parallel.ForEach), 128 HTTP bağlantı havuzu, toplu cari sayfalama ve barkod önbellekleme ile büyük veritabanlarında API aktarım hızı katlandı.");
+                EkleSatir("    - Aktarım başlamadan önce Kaynak DB, Dönem, Hedef Firma, Yöntem, Devir Tarihi ve Seçili Modülleri özetleyen güvenlik onay penceresi eklendi.");
+                EkleSatir("• [YENİ] Çoklu Firma Forza Otomatik Aktarım Servisi (Ayrı Sekme & Zamanlayıcı):", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Sol menüye '🤖 Otomatik Servis' sekmesi eklendi; birden fazla firma / veritabanı için ayrı ayrı Kaynak Vega DB, Dönem, Hedef Forza Firma, Yöntem (API/SQL), Dakika Periyodu, Başlangıç Tarihi (>=) ve Modül listesi tanımlanabilir.");
+                EkleSatir("    - Görev listesi 'OtomatikServisGorevleri.json' dosyasında saklanır; belirlenen dakikalarda her firma sırayla ve sessizce (onay sormadan) aktarılır.");
+                EkleSatir("    - Windows açılışında otomatik başlama (--servis) ve küçültüldüğünde sağ alt sistem tepsisinde arka planda çalışma desteği eklendi.");
+                EkleSatir("• [YENİ] Forza ↔ Vepos Cari Eşleştirme & Tek Tırnak / Sıfır Kur Koruması:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Forza Vepos Eşleme ekranına Stok eşleştirmenin yanı sıra Cari (Customers ↔ TBLSPOSCARILER) eşleştirme ve ID Swap desteği eklendi.");
+                EkleSatir("    - Hatalı Belge Kontrol ekranına miktar=0 hareket kontrolü, boş/null cari ve stok kodu tespiti; SQL aktarımlarına tek tırnak (') kaçırma ve sıfır kur (KUR=0 -> 1) koruması eklendi.\n");
+
+                EkleBaslik("SÜRÜM v2.7.3 (25 Kasım 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
                 EkleSatir("• [YENİ] Vega Hatalı Belge ve Stok Çarpan Kontrolü & Otomatik Onarım Modülü:", Color.FromArgb(30, 41, 59), true);
                 EkleSatir("    - Ana ekranda (Veri Aktarımı) seçili Vega Veritabanı, Firma ve Dönem için '🔍 Hatalı Belge & Çarpan Kontrol' butonu eklendi.");
                 EkleSatir("    - Stok Birim Çarpan Kontrolü: TBLBIRIMLEREX tablosunda CARPAN <= 0 veya NULL olan kayıtları tespit etme, arama ve tek tıkla 1 yapma (otomatik onar).");

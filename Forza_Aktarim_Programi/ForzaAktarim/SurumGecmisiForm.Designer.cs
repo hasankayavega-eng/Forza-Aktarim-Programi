@@ -65,7 +65,7 @@ namespace ForzaServis
             this.lblHeaderSub.Name = "lblHeaderSub";
             this.lblHeaderSub.Size = new System.Drawing.Size(262, 15);
             this.lblHeaderSub.TabIndex = 1;
-            this.lblHeaderSub.Text = "Kurulu Sürüm: v2.7.0  |  Yayın Tarihi: 18.11.2026";
+            this.lblHeaderSub.Text = "Kurulu Sürüm: v2.8.0  |  Yayın Tarihi: 13.12.2026";
             // 
             // lblHeaderTitle
             // 

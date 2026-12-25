@@ -71,6 +71,9 @@ namespace TrendyolProduct
     public class ForzaApiClient
     {
         private static ForzaApiClient _instance;
+        private readonly object _loginLock = new object();
+        private DateTime _lastLoginUtc = DateTime.MinValue;
+
         public static ForzaApiClient Instance
         {
             get
@@ -117,8 +120,20 @@ namespace TrendyolProduct
         {
             try
             {
-                // .NET 4.5 için TLS 1.2 ve modern protokolleri aktif et
-                ServicePointManager.Expect100Continue = true;
+                // Paralel API isteklerinde .NET ThreadPool'un saniyede 1 thread gibi yavas buyumesini onle
+                int minWorker, minIocp;
+                System.Threading.ThreadPool.GetMinThreads(out minWorker, out minIocp);
+                if (minWorker < 64 || minIocp < 64)
+                {
+                    System.Threading.ThreadPool.SetMinThreads(Math.Max(minWorker, 64), Math.Max(minIocp, 64));
+                }
+
+                // .NET 4.5 için düşük gecikmeli HTTP havuzu, GZip ve TLS 1.2+ ayarları
+                ServicePointManager.Expect100Continue = false;
+                ServicePointManager.UseNagleAlgorithm = false;
+                ServicePointManager.DefaultConnectionLimit = 128;
+                ServicePointManager.MaxServicePointIdleTime = 90000;
+                ServicePointManager.CheckCertificateRevocationList = false;
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072 | (SecurityProtocolType)12288;
 
                 // Geliştirme/test sunucuları için SSL sertifika doğrulamasını esnek tut
@@ -185,6 +200,7 @@ namespace TrendyolProduct
                     if (!string.IsNullOrEmpty(tok))
                     {
                         Token = tok;
+                        _lastLoginUtc = DateTime.UtcNow;
                         result.Token = tok;
                         result.Success = true;
                         result.Message = "Giriş Başarılı (Token Alındı)";
@@ -238,6 +254,21 @@ namespace TrendyolProduct
         }
 
         /// <summary>
+        /// Paralel isteklerde 401 alındığında aynı anda birden fazla login atılmasını önler.
+        /// </summary>
+        public ForzaLoginResult EnsureReauthenticated(string expiredToken)
+        {
+            lock (_loginLock)
+            {
+                if (!string.IsNullOrEmpty(Token) && Token != expiredToken && (DateTime.UtcNow - _lastLoginUtc).TotalSeconds < 30)
+                {
+                    return new ForzaLoginResult { Success = true, Token = Token };
+                }
+                return Login();
+            }
+        }
+
+        /// <summary>
         /// Oturum kontrolü yaparak belirtilen endpoint ve metot ile istek gönderir
         /// </summary>
         public ForzaApiResponse Send(string endpoint, string method, string jsonPayload)
@@ -251,28 +282,34 @@ namespace TrendyolProduct
                 };
             }
 
-            // Token yoksa ve kullanıcı adı/şifre varsa otomatik login dene
+            // Token yoksa ve kullanıcı adı/şifre varsa otomatik login dene (thread-safe)
             if (string.IsNullOrEmpty(Token))
             {
-                if (!string.IsNullOrEmpty(Username) && !string.IsNullOrEmpty(Password))
+                lock (_loginLock)
                 {
-                    var logRes = Login();
-                    if (!logRes.Success)
+                    if (string.IsNullOrEmpty(Token))
                     {
-                        return new ForzaApiResponse
+                        if (!string.IsNullOrEmpty(Username) && !string.IsNullOrEmpty(Password))
                         {
-                            Success = false,
-                            ErrorMessage = "Otomatik giriş yapılamadı: " + logRes.Message
-                        };
+                            var logRes = Login();
+                            if (!logRes.Success)
+                            {
+                                return new ForzaApiResponse
+                                {
+                                    Success = false,
+                                    ErrorMessage = "Otomatik giriş yapılamadı: " + logRes.Message
+                                };
+                            }
+                        }
+                        else
+                        {
+                            return new ForzaApiResponse
+                            {
+                                Success = false,
+                                ErrorMessage = "Giriş yapılmamış (Token yok). Lütfen önce kullanıcı adı ve şifre girip bağlanın."
+                            };
+                        }
                     }
-                }
-                else
-                {
-                    return new ForzaApiResponse
-                    {
-                        Success = false,
-                        ErrorMessage = "Giriş yapılmamış (Token yok). Lütfen önce kullanıcı adı ve şifre girip bağlanın."
-                    };
                 }
             }
 
@@ -296,8 +333,18 @@ namespace TrendyolProduct
                 var request = (HttpWebRequest)WebRequest.Create(fullUrl);
                 request.Method = (method ?? "GET").ToUpper();
                 request.Accept = "application/json";
+                request.KeepAlive = true;
+                request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                request.Proxy = null;
                 request.Timeout = 60000;
                 request.ReadWriteTimeout = 60000;
+                if (request.ServicePoint != null)
+                {
+                    request.ServicePoint.Expect100Continue = false;
+                    request.ServicePoint.UseNagleAlgorithm = false;
+                    if (request.ServicePoint.ConnectionLimit < 128)
+                        request.ServicePoint.ConnectionLimit = 128;
+                }
 
                 if (useAuth && !string.IsNullOrEmpty(Token))
                 {

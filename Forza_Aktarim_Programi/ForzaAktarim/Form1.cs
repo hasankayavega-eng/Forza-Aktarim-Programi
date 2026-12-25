@@ -1,4 +1,4 @@
-using TrendyolProduct.Models;
+﻿using TrendyolProduct.Models;
 using TrendyolProduct;
 using System.Data.OracleClient;
 using System.Net.Http;
@@ -126,13 +126,17 @@ namespace ForzaServis
         {
             if (this.InvokeRequired)
             {
-                this.Invoke(new Action(() => LogEkle(mesaj, renk, bold)));
+                this.BeginInvoke(new Action(() => LogEkle(mesaj, renk, bold)));
                 return;
             }
 
             try
             {
                 DateTime simdi = DateTime.Now;
+                if (_otomatikAktarimModu && !string.IsNullOrWhiteSpace(mesaj))
+                {
+                    OtoServisLogYaz("  " + mesaj);
+                }
                 string seviye = "BİLGİ";
                 if (bold || (renk.HasValue && renk.Value.R > 180 && renk.Value.G < 100))
                 {
@@ -595,6 +599,8 @@ namespace ForzaServis
                     dgvKontrol.RowPrePaint += new DataGridViewRowPrePaintEventHandler(dgvKontrol_RowPrePaint);
                     dgvKontrol.ColumnHeaderMouseClick -= dgvKontrol_ColumnHeaderMouseClick;
                     dgvKontrol.ColumnHeaderMouseClick += new DataGridViewCellMouseEventHandler(dgvKontrol_ColumnHeaderMouseClick);
+                    dgvKontrol.CellDoubleClick -= dgvKontrol_CellDoubleClick;
+                    dgvKontrol.CellDoubleClick += new DataGridViewCellEventHandler(dgvKontrol_CellDoubleClick);
                     foreach (DataGridViewColumn col in dgvKontrol.Columns)
                     {
                         col.SortMode = DataGridViewColumnSortMode.Programmatic;
@@ -861,7 +867,7 @@ namespace ForzaServis
 
         private void Form1_Load(object sender, EventArgs e)
         {
-            this.Text = "Forza Aktarım Programı v2.7.3 (Vega ERP + Vepos + Şefim POS)";
+            this.Text = "Forza Aktarım Programı v2.8.2 (Vega ERP + Vepos + Şefim POS)";
             try
             {
                 // Program seçimi doğrudan Vega/Arctos gelsin
@@ -904,6 +910,11 @@ namespace ForzaServis
                 catch { }
 
                 InitializeApiTab();
+
+                InitializeOtomatikServisArayuzu();
+                InitializeHizliTopluSqlArayuzu();
+
+                OtomatikServisAyarlariniYukle();
                 if (dgvKontrol != null)
                 {
                     dgvKontrol.AutoGenerateColumns = false;
@@ -911,6 +922,8 @@ namespace ForzaServis
                     dgvKontrol.RowPrePaint += new DataGridViewRowPrePaintEventHandler(dgvKontrol_RowPrePaint);
                     dgvKontrol.ColumnHeaderMouseClick -= dgvKontrol_ColumnHeaderMouseClick;
                     dgvKontrol.ColumnHeaderMouseClick += new DataGridViewCellMouseEventHandler(dgvKontrol_ColumnHeaderMouseClick);
+                    dgvKontrol.CellDoubleClick -= dgvKontrol_CellDoubleClick;
+                    dgvKontrol.CellDoubleClick += new DataGridViewCellEventHandler(dgvKontrol_CellDoubleClick);
                     foreach (DataGridViewColumn col in dgvKontrol.Columns)
                     {
                         col.SortMode = DataGridViewColumnSortMode.Programmatic;
@@ -1285,6 +1298,7 @@ namespace ForzaServis
             try
             {
                 // Forza veritabanları (BranchWarehouses veya Warehouses tablosu içeren)
+                // Forza veritabanları (Businesses ve Products/Customers tablolarını içeren gerçek Forza DB'leri)
                 string qForzaSafe = @"SET NOCOUNT ON;
 DECLARE @dbs TABLE (name NVARCHAR(128), database_id INT);
 DECLARE @dbName NVARCHAR(128);
@@ -1299,8 +1313,9 @@ FETCH NEXT FROM db_cursor INTO @dbName, @dbId;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     BEGIN TRY
-        IF OBJECT_ID(QUOTENAME(@dbName) + '.[dbo].[BranchWarehouses]', 'U') IS NOT NULL
-           OR OBJECT_ID(QUOTENAME(@dbName) + '.[dbo].[Warehouses]', 'U') IS NOT NULL
+        IF OBJECT_ID(QUOTENAME(@dbName) + '.[dbo].[Businesses]', 'U') IS NOT NULL
+           AND (OBJECT_ID(QUOTENAME(@dbName) + '.[dbo].[Products]', 'U') IS NOT NULL
+                OR OBJECT_ID(QUOTENAME(@dbName) + '.[dbo].[BranchWarehouses]', 'U') IS NOT NULL)
         BEGIN
             INSERT INTO @dbs VALUES (@dbName, @dbId);
         END
@@ -1339,7 +1354,7 @@ FETCH NEXT FROM db_cursorV INTO @dbNameV, @dbIdV;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     BEGIN TRY
-        IF OBJECT_ID(QUOTENAME(@dbNameV) + '.[dbo].[TBLFIRMA]', 'U') IS NOT NULL
+        IF OBJECT_ID(QUOTENAME(@dbNameV) + '.[dbo].[TBLFIRMA]', 'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(@dbNameV) + '.[dbo].[TBLDONEM]', 'U') IS NOT NULL
         BEGIN
             INSERT INTO @dbsV VALUES (@dbNameV, @dbIdV);
         END
@@ -1437,6 +1452,10 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                     if (lblKpiForzaDb != null) lblKpiForzaDb.Text = "🌐 Web API (Aktif)";
                     if (pnlKpi3Bar != null) pnlKpi3Bar.BackColor = Color.FromArgb(79, 70, 229);
                     if (button4 != null) button4.Text = "🚀  Web Servis ile Aktar";
+                    // API modunda Forza veritabanı seçimi kullanılmaz; Forza firma listesi API'den gelir
+                    if (comboBox1 != null) comboBox1.Enabled = false;
+                    if (label4 != null) label4.Text = "Forza API:";
+                    if (comboBox5 != null && !_otomatikAktarimModu) ApiFirmalariYukle(false);
                 }
                 else
                 {
@@ -1444,6 +1463,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                     if (lblKpiForzaDb != null) lblKpiForzaDb.Text = string.IsNullOrEmpty(comboBox1.Text) ? "(Db Seçilmedi)" : comboBox1.Text;
                     if (pnlKpi3Bar != null) pnlKpi3Bar.BackColor = Color.FromArgb(59, 130, 246);
                     if (button4 != null) button4.Text = "🚀  SQL ile Aktar";
+                    if (comboBox1 != null) comboBox1.Enabled = true;
+                    if (label4 != null) label4.Text = "Forza Db:";
                 }
             }
             catch { }
@@ -1976,6 +1997,15 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
             try
             {
+                if (rbAktarimServis != null && rbAktarimServis.Checked)
+                {
+                    string depoSql = "SELECT DEPOKODU AS KOD, ISNULL(CAST(ADRES AS NVARCHAR(300)),'') AS ADRES, ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLDEPOLAR WHERE LEN(DEPOKODU)>0";
+                    DataTable depoTablo = SqlIslemleri.VerileriTabloyaDoldur(depoSql);
+                    ApiAktarimSonuc depoSonuc = ApiAktarimciOlustur().DepoAktar(depoTablo, checkBox1 != null && checkBox1.Checked);
+                    ApiAdimSonucu("Depolar", "Depo", depoSonuc);
+                    return;
+                }
+
                 string _sqlkodu = "SELECT DEPOKODU AS KOD,DEPOKODU AS DEPOADI,ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLDEPOLAR WHERE LEN(DEPOKODU)>0 ";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
                 TirnakKacir(dt);
@@ -1985,46 +2015,6 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 TrendyolProduct.TanimClass.TanimRoot TanimRootClass = JsonConvert.DeserializeObject<TrendyolProduct.TanimClass.TanimRoot>(jsonString);
                 /*WriteLog(jsonString, "DepolarLog");*/
                 progressBar1.Maximum = TanimRootClass.Succes.Count();
-                if (rbAktarimServis != null && rbAktarimServis.Checked)
-                {
-                    int basarili = 0;
-                    int hatali = 0;
-                    for (int j = 0; j < TanimRootClass.Succes.Count(); j++)
-                    {
-                        progressBar1.Value = j;
-                        string dKodu = TanimRootClass.Succes[j].KOD;
-                        var apiRes = ForzaApiClient.Instance.AddWarehouse(dKodu, "1", "");
-                        if (apiRes.Success)
-                        {
-                            basarili++;
-                            LogEkle(string.Format("  ✅ [API] Depo aktarıldı: {0}", dKodu), Color.FromArgb(22, 101, 52));
-                            WriteLog(string.Format("API Depo: {0} ({1} ms)", dKodu, apiRes.ElapsedMilliseconds), "DepolarLog");
-                        }
-                        else
-                        {
-                            hatali++;
-                            LogEkle(string.Format("  ⚠️ [API] Depo aktarım hatası: {0} (HTTP {1}) - {2}", dKodu, apiRes.StatusCode, apiRes.ErrorMessage ?? apiRes.ResponseBody), Color.FromArgb(185, 28, 28));
-                        }
-                    }
-
-                    if (hatali > 0 && basarili == 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Depolar"))
-                            _hataliAdimlar.Add("Depolar");
-                        LogEkle(string.Format("⛔ [API] Depo aktarımı başarısız! {0} adet depo aktarılamadı.", hatali), Color.FromArgb(220, 38, 38), true);
-                    }
-                    else if (hatali > 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Depolar"))
-                            _hataliAdimlar.Add("Depolar");
-                        LogEkle(string.Format("⚠️ [API] Depo aktarımı kısmi tamamlandı: {0} başarılı, {1} hatalı.", basarili, hatali), Color.FromArgb(234, 88, 12), true);
-                    }
-                    else
-                    {
-                        LogEkle(string.Format("🎉 [API] Tüm depolar başarıyla aktarıldı ({0} adet).", basarili), Color.FromArgb(22, 101, 52), true);
-                    }
-                    return;
-                }
 
                 for (int i = 0; i < TanimRootClass.Succes.Count(); i++)
                 {
@@ -2078,174 +2068,221 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             string _number;
             try
             {
+                string devirGunSonu = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd 23:59:59");
+                string devirTarihSaat = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd HH:mm:ss");
+                string devirGun = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy.MM.dd");
+                string belgeTipId = (Tip == "32") ? __stokdevirgiris : __stokdevircikis;
+                string tipEtiket = (Tip == "32") ? "Giriş" : "Çıkış";
+                string isInputBit = (Tip == "32") ? "1" : "0";
+                string numPrefix = (Tip == "32") ? ("SDGF" + Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy") + "_") : ("SDCF" + Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy") + "_");
+                string havingKosul = (Tip == "32") ? "HAVING SUM(ENVANTER) > 0" : "HAVING SUM(ENVANTER) < 0";
+                string qtyExpr = (Tip == "32") ? "SUM(ENVANTER)" : "ABS(SUM(ENVANTER))";
 
-                string _sqlkodu = "SELECT DEPOKODU AS KOD,DEPOKODU AS DEPOADI,ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLDEPOLAR ";
+                if (string.IsNullOrEmpty(belgeTipId))
+                {
+                    LogEkle(string.Format("  ⚠️ [SQL] Forza'da Stok Devir {0} belge tipi (JoinType=76) bulunamadı!", tipEtiket), Color.FromArgb(185, 28, 28));
+                    return;
+                }
 
-                String strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
+                string devirCariId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Customers] WHERE Status=1 AND ([CustomerNumber]='DEVİR' OR [CustomerNumber]='DEVIR' OR [Name]='DEVİR')");
+                string devirCariAdiSql = "NULL";
+                if (string.IsNullOrEmpty(devirCariId))
+                {
+                    devirCariId = "00000000-0000-0000-0000-000000000000";
+                }
+                else
+                {
+                    devirCariAdiSql = "'DEVİR'";
+                }
+
+                if (string.IsNullOrEmpty(__parabirimi))
+                    __parabirimi = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[CurrencyUnits] WHERE Code='TRY' OR Name='TRY'");
+
+                string depoEnvTabloVar = SqlIslemleri.TekVeriOku("SELECT CASE WHEN OBJECT_ID('[" + comboBox2.Text + "].[dbo].[" + firma + donem + "TBLDEPOENVANTER]', 'U') IS NOT NULL THEN '1' ELSE '0' END");
+                string depoEnvSayi = (depoEnvTabloVar == "1")
+                    ? SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM [" + comboBox2.Text + "]..[" + firma + donem + "TBLDEPOENVANTER] WHERE TARIH <= '" + devirGunSonu + "'")
+                    : "0";
+                bool depoEnvKullan = (depoEnvTabloVar == "1" && depoEnvSayi != "0" && !string.IsNullOrEmpty(depoEnvSayi));
+
+                string hareketTabloSql = depoEnvKullan
+                    ? ("[" + comboBox2.Text + "]..[" + firma + donem + "TBLDEPOENVANTER] AS HR")
+                    : ("(SELECT STOKNO, DEPO, TARIH, (ISNULL(GIREN,0) - ISNULL(CIKAN,0)) AS ENVANTER FROM [" + comboBox2.Text + "]..[" + firma + donem + "TBLSTOKHAREKETLERI]) AS HR");
+
+                string _sqlkodu = "SELECT DEPOKODU AS KOD, ISNULL(DEPOADI, DEPOKODU) AS DEPOADI, ISNULL(STATUS,1) AS STATUS FROM [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR]";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
                 TirnakKacir(dt);
-                string jsonString = JsonConvert.SerializeObject(dt);
-                jsonString = jsonString.ToString();
-                jsonString = "{" + (char)34 + "Succes" + (char)34 + ":" + jsonString.ToString() + "}";
+                string jsonString = "{" + (char)34 + "Succes" + (char)34 + ":" + JsonConvert.SerializeObject(dt) + "}";
                 TrendyolProduct.TanimClass.TanimRoot TanimRootClass = JsonConvert.DeserializeObject<TrendyolProduct.TanimClass.TanimRoot>(jsonString);
-                /*WriteLog(jsonString, "StokDevirLog");*/
-                progressBar1.Maximum = TanimRootClass.Succes.Count();
+
+                int toplamAktarilanKalem = 0;
+                int toplamBelge = 0;
+                progressBar1.Maximum = TanimRootClass.Succes.Count > 0 ? TanimRootClass.Succes.Count : 1;
+
                 for (int i = 0; i < TanimRootClass.Succes.Count(); i++)
                 {
                     progressBar1.Value = i;
-                    _ks = SqlIslemleri.TekVeriOku("SELECT COUNT(Id) FROM " + comboBox1.Text + "..[Warehouses] WHERE  [Name]='" + TanimRootClass.Succes[i].KOD + "'");
+                    string depoKodu = (TanimRootClass.Succes[i].KOD ?? "").Trim();
+                    if (string.IsNullOrEmpty(depoKodu)) continue;
 
-                    switch (_ks)
+                    // Bu depoda devir bakiyesi veren stok sayisini ve Forza'da eksik olan stok sayisini kontrol et
+                    string vegaKalemSayisiStr = SqlIslemleri.TekVeriOku(
+                        "SELECT COUNT(*) FROM (" +
+                        "SELECT REPLACE(ST.STOKKODU,CHAR(39),'') AS KOD " +
+                        "FROM [" + comboBox2.Text + "]..[" + firma + "TBLSTOKLAR] AS ST " +
+                        "INNER JOIN " + hareketTabloSql + " ON HR.STOKNO = ST.IND " +
+                        "LEFT JOIN [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR] AS DEP ON DEP.IND = HR.DEPO " +
+                        "WHERE HR.TARIH <= '" + devirGunSonu + "' AND ST.STOKTIPI NOT IN (100,35,29,30,31,24) AND ISNULL(DEP.DEPOKODU,'MERKEZ') = '" + depoKodu + "' " +
+                        "GROUP BY REPLACE(ST.STOKKODU,CHAR(39),'') " + havingKosul + ") AS T");
+
+                    int vegaKalemSayisi = 0;
+                    int.TryParse(vegaKalemSayisiStr, out vegaKalemSayisi);
+                    if (vegaKalemSayisi <= 0)
+                        continue; // Bu depoda bu yonde (pozitif/negatif) stok devri yok -> bos baslik olusturma!
+
+                    // Depo Forza'da var mi kontrol et; yoksa otomatik olustur ki devir sessizce atlanmasin
+                    _ks = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Warehouses] WHERE Status=1 AND [Name]='" + depoKodu + "'");
+                    if (string.IsNullOrEmpty(_ks))
                     {
-                        case "0":
-                            break;
-                        default:
-
-
-                            if (Tip == "32")
-                            {
-                                _number = SqlIslemleri.TekVeriOku("select 'SDFBG2024_'+CAST(COUNT(*)+1 AS nvarchar(100)) from " + comboBox1.Text + "..Documents WHERE DocumentTypeId='" + __stokdevirgiris + "' ");
-                                _ks = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Warehouses] WHERE  [Name]='" + TanimRootClass.Succes[i].KOD + "'");
-                                _kod = "INSERT INTO " + comboBox1.Text + "..Documents ([DocumentTypeId],[Number],[Date],[CustomerId],[CustomerAddressId],[CustomerName],[BranchId],[CashierId],[DocumentKindId],[UserId]  ,[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[SubDiscount1],[SubDiscount2],[SubDiscount3],[SubDiscount4],[SubTotal],[RowDiscountTotal],[SubDiscountTotal],[DiscountTotal],[MidTotal],[SpecialCommunicationTaxTotal],[ExciseTaxTotal],[ValueAddedTaxTotal],[ValueAddedTaxDiscount],[GrandTotal],[SpecialExpenseAmountTotal],[SpecialDiscountAmountTotal],[IsEWaybill],[EWaybillAlias],[EWaybillId],[EWaybillStatus],[EWaybillDescription],[IsEBill],[EBillAlias],[EBillId],[EBillStatus],[EBillDescription],[IsETrade],[ETradeId],[ETradeStatus],[ETradeDescription],[BusinessId],[EBillType],[DocumentDescription],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IntegrationStatusType],[EBillResponseId],[EBillResponse],[EBillResponseMessage],[EWaybillResponseId],[EWaybillResponse],[EWaybillResponseMessage],[ETradeResponseId],[ETradeResponse],[ETradeResponseMessage],[WarehouseTransactionId],[EBillScenario],[EArchiveDeliveryType],[IsLocked],[IsPrinted],[IsWriteToStock],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[AdditionalTaxTotal],[DeductedTotal],[IsOpen]) select '" + __stokdevirgiris + "','" + _number + "','" + strStartDate + "','AFE52AFF-71D4-43C9-A053-EADA7E14D928','00000000-0000-0000-0000-000000000000',NULL,'" + __subeind + "','" + __kasaind + "','00000000-0000-0000-0000-000000000000','" + _forzakullaniciind + "','StokDevir',NULL,NULL,NULL,NULL,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000',1,'',0,'','00000000-0000-0000-0000-000000000000',1,'',0,'',1,'','" + __firmaind + "','',NULL,'" + __parabirimi + "',0,NULL,2,'00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',1,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000','','',NULL,0,1,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,NULL,NULL";
-                                WriteLog(_kod, "StokDevirLog");
-                                strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd HH:mm:ss"); SqlIslemleri.InsertUpdateDeleteYap(_kod);
-                                __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1 Id FROM " + comboBox1.Text + "..Documents Order By CreatedAt desc");
-                                __forzabelgetipi = "99";
-                                switch (__forzabelgetipi)
-                                {
-                                    case "20":
-                                    case "21":
-                                    case "22":
-                                    case "23":
-                                        __forzaindmaxsatfat = __forzaindmax;
-                                        __forzaindmaxsatirs = "00000000-0000-0000-0000-000000000000";
-                                        __forzaindmaxstkcik = "00000000-0000-0000-0000-000000000000";
-                                        break;
-
-                                    case "26":
-                                    case "27":
-                                    case "28":
-                                    case "29":
-                                        __forzaindmaxsatirs = __forzaindmax;
-                                        __forzaindmaxsatfat = "00000000-0000-0000-0000-000000000000";
-                                        __forzaindmaxstkcik = "00000000-0000-0000-0000-000000000000";
-                                        break;
-
-
-                                    case "31":
-                                    case "32":
-                                    case "33":
-                                    case "34":
-                                        __forzaindmaxsatirs = "00000000-0000-0000-0000-000000000000";
-                                        __forzaindmaxsatfat = "00000000-0000-0000-0000-000000000000";
-                                        __forzaindmaxstkcik = __forzaindmax;
-                                        break;
-                                    default:
-                                        __forzaindmaxsatirs = "00000000-0000-0000-0000-000000000000";
-                                        __forzaindmaxsatfat = "00000000-0000-0000-0000-000000000000";
-                                        __forzaindmaxstkcik = __forzaindmax;
-                                        break;
-                                }
-
-
-
-
-                                _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[DocumentDetails] ([VoucherId],[WaybillId],[BillId],[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[OrderTransactionId],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[WarehouseTransactionState],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ExciseTaxBase],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmaxstkcik + "','" + __forzaindmaxsatirs + "', '" + __forzaindmaxsatfat + "',0,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',ST.MALINCINSI,'','',SUM(ENVANTER) AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),0,0,0,0,0,0,0,0,0,0,0,0,0,ISNULL(BR.KDV,0),0,0,0,0,0,ISNULL(ST.MALIYET,0),'00000000-0000-0000-0000-000000000000',0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',ISNULL(ST.MALIYET,0),'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',ISNULL(ST.MALIYET,0),1,1,0,NULL,0,0,NULL,NULL,0,'',0,'',0,0,0,0,0,0,NULL,SUM(ENVANTER),SUM(ENVANTER),ISNULL(ST.MALIYET,0),NULL,NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + donem + "TBLDEPOENVANTER AS HR ON HR.STOKNO=ST.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLDEPOLAR AS DEP ON DEP.IND=HR.DEPO  WHERE (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS NOT NULL AND  HR.TARIH<='" + strStartDate + "' AND ST.STOKTIPI NOT IN (100,35,29,30,31,24) AND  DEP.DEPOKODU='" + TanimRootClass.Succes[i].KOD + "' GROUP BY   REPLACE(ST.STOKKODU,CHAR(39),''),ISNULL(ST.MALIYET,0),ST.MALINCINSI,BR.KDV,BR.BIRIMADI   HAVING   SUM(ENVANTER)>0";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-                                _kod = "update  " + comboBox1.Text + "..DocumentDetails  set ValueAddedTaxFreeAmount=Quantity*PurchasePrice,  DiscountedAmount=Quantity*PurchasePrice,  SpecialCommunicationTaxRate=0,  ValueAddedTaxRate=SpecialCommunicationTaxRate,  ValueAddedTaxBase=Quantity*PurchasePrice,  ValueAddedTaxAmount=(((Quantity*PurchasePrice)*SpecialCommunicationTaxRate)/100),  RowAmount=(Quantity*PurchasePrice)+(((Quantity*PurchasePrice)*SpecialCommunicationTaxRate)/100) ,  CostAmount=Quantity*PurchasePrice,UnitCost=PurchasePrice,  CurrencyUnitAmount=Quantity*PurchasePrice,  Maturity='" + strStartDate + "',PurchasePriceWithTax=PurchasePrice*(1+CAST(SpecialCommunicationTaxRate as float)/100) where VoucherId='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-
-                                _kod = "update   " + comboBox1.Text + "..Documents set CustomerName='DEVİR',CustomerId='C08FCFF6-8B2A-465C-8E43-D559B07A508D',GrandTotal=ISNULL((SELECT SUM(RowAmount) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), subtotal=ISNULL((SELECT SUM(ValueAddedTaxFreeAmount) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), MidTotal=ISNULL((SELECT SUM(ValueAddedTaxFreeAmount) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), ValueAddedTaxTotal=ISNULL((SELECT SUM(tt.ValueAddedTaxAmount ) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), RowDiscountTotal =0, SubDiscountTotal =0, DiscountTotal =0, ExciseTaxTotal=0, ValueAddedTaxDiscount =0, SpecialCommunicationTaxTotal=0 where Id='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-
-
-                                _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,ProductUnitId,1,hr.Quantity,1, '" + _ks + "',hr.CreatedAt,ProductUnitId,hr.VoucherId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.VoucherId='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-                                _kod = "INSERT INTO " + comboBox1.Text + ".[dbo].[UnitCostByDates] ([Date],[BusinessId],[WarehouseId],[ProductId],[Price],[BranchId],[UnitId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT Date,'" + __firmaind + "',WarehouseId,ProductId,Price,'" + __subeind + "',ProcessUnitId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status FROM " + comboBox1.Text + "..Inventories WHERE DocumentId='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-                            }
-
-                            if (Tip == "33")
-                            {
-                                _number = SqlIslemleri.TekVeriOku("select 'SDFBC2024_'+CAST(COUNT(*)+1 AS nvarchar(100)) from " + comboBox1.Text + "..Documents WHERE DocumentTypeId='" + __stokdevirgiris + "' ");
-                                _ks = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Warehouses] WHERE  [Name]='" + TanimRootClass.Succes[i].KOD + "'");
-                                _kod = "INSERT INTO " + comboBox1.Text + "..Documents ([DocumentTypeId],[Number],[Date],[CustomerId],[CustomerAddressId],[CustomerName],[BranchId],[CashierId],[DocumentKindId],[UserId]  ,[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[SubDiscount1],[SubDiscount2],[SubDiscount3],[SubDiscount4],[SubTotal],[RowDiscountTotal],[SubDiscountTotal],[DiscountTotal],[MidTotal],[SpecialCommunicationTaxTotal],[ExciseTaxTotal],[ValueAddedTaxTotal],[ValueAddedTaxDiscount],[GrandTotal],[SpecialExpenseAmountTotal],[SpecialDiscountAmountTotal],[IsEWaybill],[EWaybillAlias],[EWaybillId],[EWaybillStatus],[EWaybillDescription],[IsEBill],[EBillAlias],[EBillId],[EBillStatus],[EBillDescription],[IsETrade],[ETradeId],[ETradeStatus],[ETradeDescription],[BusinessId],[EBillType],[DocumentDescription],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IntegrationStatusType],[EBillResponseId],[EBillResponse],[EBillResponseMessage],[EWaybillResponseId],[EWaybillResponse],[EWaybillResponseMessage],[ETradeResponseId],[ETradeResponse],[ETradeResponseMessage],[WarehouseTransactionId],[EBillScenario],[EArchiveDeliveryType],[IsLocked],[IsPrinted],[IsWriteToStock],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[AdditionalTaxTotal],[DeductedTotal],[IsOpen]) select '" + __stokdevircikis + "','" + _number + "','" + strStartDate + "','AFE52AFF-71D4-43C9-A053-EADA7E14D928','00000000-0000-0000-0000-000000000000',NULL,'" + __subeind + "','" + __kasaind + "','00000000-0000-0000-0000-000000000000','" + _forzakullaniciind + "','StokDevir',NULL,NULL,NULL,NULL,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000',1,'',0,'','00000000-0000-0000-0000-000000000000',1,'',0,'',1,'','" + __firmaind + "','',NULL,'" + __parabirimi + "',0,NULL,2,'00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',1,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000','','',NULL,0,1,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,NULL,NULL";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-                                __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1 Id FROM " + comboBox1.Text + "..Documents Order By CreatedAt desc");
-
-
-                                _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[DocumentDetails] ([VoucherId],[WaybillId],[BillId],[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[OrderTransactionId],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[WarehouseTransactionState],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ExciseTaxBase],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmax + "','00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000',0,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',ST.MALINCINSI,'','',ABS(SUM(ENVANTER)) AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),0,0,0,0,0,0,0,0,0,0,0,0,0,ISNULL(BR.KDV,0),0,0,0,0,0,ISNULL(ST.MALIYET,0),'00000000-0000-0000-0000-000000000000',0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',ISNULL(ST.MALIYET,0),'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',ISNULL(ST.MALIYET,0),1,1,0,NULL,0,0,NULL,NULL,0,'',0,'',0,0,0,0,0,0,NULL,ABS(SUM(ENVANTER)),ABS(SUM(ENVANTER)),ISNULL(ST.MALIYET,0),NULL,NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + donem + "TBLDEPOENVANTER AS HR ON HR.STOKNO=ST.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLDEPOLAR AS DEP ON DEP.IND=HR.DEPO  WHERE (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS NOT NULL AND HR.TARIH<='" + strStartDate + "' AND ST.STOKTIPI NOT IN (100,35,29,30,31,24) AND  DEP.DEPOKODU='" + TanimRootClass.Succes[i].KOD + "' GROUP BY   REPLACE(ST.STOKKODU,CHAR(39),''),ISNULL(ST.MALIYET,0),ST.MALINCINSI,BR.KDV,BR.BIRIMADI   HAVING   SUM(ENVANTER)<0";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-
-
-                                _kod = "update  " + comboBox1.Text + "..DocumentDetails  set ValueAddedTaxFreeAmount=Quantity*PurchasePrice,  DiscountedAmount=Quantity*PurchasePrice,  SpecialCommunicationTaxRate=0,  ValueAddedTaxRate=SpecialCommunicationTaxRate,  ValueAddedTaxBase=Quantity*PurchasePrice,  ValueAddedTaxAmount=(((Quantity*PurchasePrice)*SpecialCommunicationTaxRate)/100),  RowAmount=(Quantity*PurchasePrice)+(((Quantity*PurchasePrice)*SpecialCommunicationTaxRate)/100) ,  CostAmount=Quantity*PurchasePrice,UnitCost=PurchasePrice,  CurrencyUnitAmount=Quantity*PurchasePrice,  Maturity='" + strStartDate + "',PurchasePriceWithTax=PurchasePrice*(1+CAST(SpecialCommunicationTaxRate as float)/100) where VoucherId='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-
-                                _kod = "update   " + comboBox1.Text + "..Documents set CustomerName='DEVİR',CustomerId='C08FCFF6-8B2A-465C-8E43-D559B07A508D',GrandTotal=ISNULL((SELECT SUM(RowAmount) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), subtotal=ISNULL((SELECT SUM(ValueAddedTaxFreeAmount) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), MidTotal=ISNULL((SELECT SUM(ValueAddedTaxFreeAmount) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), ValueAddedTaxTotal=ISNULL((SELECT SUM(tt.ValueAddedTaxAmount ) from  " + comboBox1.Text + "..DocumentDetails as tt where tt.VoucherId=Documents.Id),0), RowDiscountTotal =0, SubDiscountTotal =0, DiscountTotal =0, ExciseTaxTotal=0, ValueAddedTaxDiscount =0, SpecialCommunicationTaxTotal=0 where Id='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-
-
-
-
-                                _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,ProductUnitId,1,hr.Quantity,0, '" + _ks + "',hr.CreatedAt,ProductUnitId,hr.VoucherId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.VoucherId='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-                                _kod = "INSERT INTO " + comboBox1.Text + ".[dbo].[UnitCostByDates] ([Date],[BusinessId],[WarehouseId],[ProductId],[Price],[BranchId],[UnitId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT Date,'" + __firmaind + "',WarehouseId,ProductId,Price,'" + __subeind + "',ProcessUnitId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status FROM " + comboBox1.Text + "..Inventories WHERE DocumentId='" + __forzaindmax + "'";
-                                WriteLog(_kod, "StokDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-
-
-                            }
-
-
-
-
-
-                            break;
+                        string otomatikDepoSql = "INSERT INTO [" + comboBox1.Text + "]..[Warehouses] ([Name],[GroupCode],[Address],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[IsActive]) VALUES ('" + depoKodu + "','1','','" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,1)";
+                        SqlIslemleri.InsertUpdateDeleteYap(otomatikDepoSql);
+                        _ks = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Warehouses] WHERE Status=1 AND [Name]='" + depoKodu + "'");
+                        if (!string.IsNullOrEmpty(_ks))
+                        {
+                            LogEkle(string.Format("  ℹ️ [SQL] '{0}' deposu Forza'da yoktu, devir için otomatik oluşturuldu.", depoKodu), Color.FromArgb(30, 64, 175));
+                        }
+                        else
+                        {
+                            LogEkle(string.Format("  ⚠️ [SQL] '{0}' deposu Forza'da bulunamadı ({1} kalem devir atlandı). Önce 'Depolar' modülünü aktarınız.", depoKodu, vegaKalemSayisi), Color.FromArgb(180, 83, 9));
+                            continue;
+                        }
                     }
 
+                    // Ayni isletme + depo + belge tipi icin daha once aktarilmis aktif StokDevir fisi varsa mukerrer olusturma
+                    string mevcutDevirSayisi = SqlIslemleri.TekVeriOku(
+                        "SELECT COUNT(DISTINCT D.Id) FROM [" + comboBox1.Text + "]..[Documents] D " +
+                        "INNER JOIN [" + comboBox1.Text + "]..[DocumentDetails] DD ON DD.VoucherId = D.Id AND DD.Status = 1 " +
+                        "WHERE D.Status = 1 AND D.DocumentTypeId = '" + belgeTipId + "' AND D.BusinessId = '" + __firmaind + "' " +
+                        "AND D.SpecialCode1 = 'StokDevir' AND DD.WarehouseId = '" + _ks + "' AND CONVERT(nvarchar(10), D.Date, 102) = '" + devirGun + "'");
+                    if (mevcutDevirSayisi != "0" && !string.IsNullOrEmpty(mevcutDevirSayisi))
+                    {
+                        LogEkle(string.Format("  ℹ️ [SQL] '{0}' deposu için ({1}) Stok Devir {2} fişi zaten mevcut, mükerrer kayıt atlandı.", depoKodu, this.dateTimePicker1.Value.ToString("dd.MM.yyyy"), tipEtiket), Color.FromArgb(100, 116, 139));
+                        continue;
+                    }
 
+                    // Forza'da eslesen stok sayisi kontrolu
+                    string eslesenKalemStr = SqlIslemleri.TekVeriOku(
+                        "SELECT COUNT(*) FROM (" +
+                        "SELECT REPLACE(ST.STOKKODU,CHAR(39),'') AS KOD " +
+                        "FROM [" + comboBox2.Text + "]..[" + firma + "TBLSTOKLAR] AS ST " +
+                        "INNER JOIN " + hareketTabloSql + " ON HR.STOKNO = ST.IND " +
+                        "LEFT JOIN [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR] AS DEP ON DEP.IND = HR.DEPO " +
+                        "WHERE (SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Products] WHERE Status=1 AND Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS NOT NULL " +
+                        "AND HR.TARIH <= '" + devirGunSonu + "' AND ST.STOKTIPI NOT IN (100,35,29,30,31,24) AND ISNULL(DEP.DEPOKODU,'MERKEZ') = '" + depoKodu + "' " +
+                        "GROUP BY REPLACE(ST.STOKKODU,CHAR(39),'') " + havingKosul + ") AS T");
 
+                    int eslesenKalem = 0;
+                    int.TryParse(eslesenKalemStr, out eslesenKalem);
+                    if (eslesenKalem < vegaKalemSayisi)
+                    {
+                        LogEkle(string.Format("  ⚠️ [SQL] '{0}' deposunda {1} stok kartı henüz Forza'da kayıtlı olmadığı için atlandı (Önce 'Stoklar' modülünü aktarınız).", depoKodu, vegaKalemSayisi - eslesenKalem), Color.FromArgb(180, 83, 9));
+                    }
+                    if (eslesenKalem <= 0)
+                        continue;
+
+                    _number = SqlIslemleri.TekVeriOku("SELECT '" + numPrefix + "' + CAST(COUNT(*)+1 AS nvarchar(100)) FROM [" + comboBox1.Text + "]..[Documents] WHERE DocumentTypeId='" + belgeTipId + "'");
+                    _kod = "INSERT INTO [" + comboBox1.Text + "]..[Documents] ([DocumentTypeId],[Number],[Date],[CustomerId],[CustomerAddressId],[CustomerName],[BranchId],[CashierId],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[SubDiscount1],[SubDiscount2],[SubDiscount3],[SubDiscount4],[SubTotal],[RowDiscountTotal],[SubDiscountTotal],[DiscountTotal],[MidTotal],[SpecialCommunicationTaxTotal],[ExciseTaxTotal],[ValueAddedTaxTotal],[ValueAddedTaxDiscount],[GrandTotal],[SpecialExpenseAmountTotal],[SpecialDiscountAmountTotal],[IsEWaybill],[EWaybillAlias],[EWaybillId],[EWaybillStatus],[EWaybillDescription],[IsEBill],[EBillAlias],[EBillId],[EBillStatus],[EBillDescription],[IsETrade],[ETradeId],[ETradeStatus],[ETradeDescription],[BusinessId],[EBillType],[DocumentDescription],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IntegrationStatusType],[EBillResponseId],[EBillResponse],[EBillResponseMessage],[EWaybillResponseId],[EWaybillResponse],[EWaybillResponseMessage],[ETradeResponseId],[ETradeResponse],[ETradeResponseMessage],[WarehouseTransactionId],[EBillScenario],[EArchiveDeliveryType],[IsLocked],[IsPrinted],[IsWriteToStock],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[AdditionalTaxTotal],[DeductedTotal],[IsOpen]) " +
+                        "SELECT '" + belgeTipId + "','" + _number + "','" + devirTarihSaat + "','" + devirCariId + "','00000000-0000-0000-0000-000000000000'," + devirCariAdiSql + ",'" + __subeind + "','" + __kasaind + "','00000000-0000-0000-0000-000000000000','" + _forzakullaniciind + "','StokDevir','" + depoKodu + "',NULL,NULL,NULL,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000',1,'',0,'','00000000-0000-0000-0000-000000000000',1,'',0,'',1,'','" + __firmaind + "','',NULL,'" + __parabirimi + "',0,1,2,'00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',1,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000','','',NULL,0,1,0,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,NULL,NULL";
+                    WriteLog(_kod, "StokDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    __forzaindmax = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Documents] WHERE Number='" + _number + "' AND DocumentTypeId='" + belgeTipId + "' ORDER BY CreatedAt DESC");
+                    if (string.IsNullOrEmpty(__forzaindmax))
+                        __forzaindmax = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Documents] ORDER BY CreatedAt DESC");
+
+                    string productIdSubSql = "(SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Products] WHERE Status=1 AND Code=REPLACE(ST.STOKKODU,CHAR(39),''))";
+                    string productUnitIdSubSql = "COALESCE(" +
+                        "(SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[ProductUnits] AS tt WHERE tt.Status=1 AND tt.ProductId=" + productIdSubSql + " AND tt.UnitId=(SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Units] WHERE Name=ISNULL(BR.BIRIMADI,'ADET')))," +
+                        "(SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[ProductUnits] AS tt WHERE tt.Status=1 AND tt.ProductId=" + productIdSubSql + " ORDER BY tt.IsMainUnit DESC, tt.CreatedAt ASC))";
+
+                    _kod = "INSERT INTO [" + comboBox1.Text + "].[dbo].[DocumentDetails] ([VoucherId],[WaybillId],[BillId],[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate],[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount],[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId],[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[OrderTransactionId],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[WarehouseTransactionState],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ExciseTaxBase],[WarehouseId],[TargetWarehouseId]) " +
+                        "SELECT '" + __forzaindmax + "','00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000'," +
+                        "ROW_NUMBER() OVER (ORDER BY REPLACE(ST.STOKKODU,CHAR(39),'')),0," + productIdSubSql + ",'00000000-0000-0000-0000-000000000000',ST.MALINCINSI,'Stok Devir',''," +
+                        qtyExpr + "," + productUnitIdSubSql + "," +
+                        "ISNULL(NULLIF(ST.MALIYET,0), ISNULL(ST.ALISFIYATI,0)),ISNULL(NULLIF(ST.MALIYET,0), ISNULL(ST.ALISFIYATI,0)),0," +
+                        "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,ISNULL(BR.KDV,0),0,'00000000-0000-0000-0000-000000000000',0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',0,'" + __parabirimi + "',0,1,1,0,NULL,0,ROW_NUMBER() OVER (ORDER BY REPLACE(ST.STOKKODU,CHAR(39),'')),'" + devirTarihSaat + "',NULL,0,'',0,'',0,0,0,0,0,0,NULL," +
+                        qtyExpr + "," + qtyExpr + ",ISNULL(NULLIF(ST.MALIYET,0), ISNULL(ST.ALISFIYATI,0)),NULL,1,0,0,0,0,1,NULL,NULL,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,'" + _ks + "','" + _ks + "' " +
+                        "FROM [" + comboBox2.Text + "]..[" + firma + "TBLSTOKLAR] AS ST " +
+                        "LEFT JOIN [" + comboBox2.Text + "]..[" + firma + "TBLBIRIMLEREX] AS BR ON ST.ANABIRIM = BR.IND " +
+                        "INNER JOIN " + hareketTabloSql + " ON HR.STOKNO = ST.IND " +
+                        "LEFT JOIN [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR] AS DEP ON DEP.IND = HR.DEPO " +
+                        "WHERE " + productIdSubSql + " IS NOT NULL AND " + productUnitIdSubSql + " IS NOT NULL " +
+                        "AND HR.TARIH <= '" + devirGunSonu + "' AND ST.STOKTIPI NOT IN (100,35,29,30,31,24) AND ISNULL(DEP.DEPOKODU,'MERKEZ') = '" + depoKodu + "' " +
+                        "GROUP BY REPLACE(ST.STOKKODU,CHAR(39),''), ISNULL(NULLIF(ST.MALIYET,0), ISNULL(ST.ALISFIYATI,0)), ST.MALINCINSI, BR.KDV, BR.BIRIMADI " + havingKosul;
+                    WriteLog(_kod, "StokDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    _kod = "UPDATE [" + comboBox1.Text + "]..[DocumentDetails] SET " +
+                        "ValueAddedTaxFreeAmount = Quantity * PurchasePrice, " +
+                        "DiscountedAmount = Quantity * PurchasePrice, " +
+                        "SpecialCommunicationTaxRate = 0, " +
+                        "ValueAddedTaxRate = 0, " +
+                        "ValueAddedTaxBase = Quantity * PurchasePrice, " +
+                        "ValueAddedTaxAmount = 0, " +
+                        "RowAmount = Quantity * PurchasePrice, " +
+                        "CostAmount = Quantity * PurchasePrice, " +
+                        "UnitCost = PurchasePrice, " +
+                        "CurrencyUnitAmount = Quantity * PurchasePrice, " +
+                        "ReportCurrencyUnitAmount = Quantity * PurchasePrice, " +
+                        "Maturity = '" + devirTarihSaat + "', " +
+                        "PurchasePriceWithTax = PurchasePrice " +
+                        "WHERE VoucherId = '" + __forzaindmax + "'";
+                    WriteLog(_kod, "StokDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    _kod = "UPDATE [" + comboBox1.Text + "]..[Documents] SET " +
+                        "GrandTotal = ISNULL((SELECT SUM(RowAmount) FROM [" + comboBox1.Text + "]..[DocumentDetails] AS tt WHERE tt.VoucherId = Documents.Id), 0), " +
+                        "CurrencyUnitAmount = ISNULL((SELECT SUM(RowAmount) FROM [" + comboBox1.Text + "]..[DocumentDetails] AS tt WHERE tt.VoucherId = Documents.Id), 0), " +
+                        "SubTotal = ISNULL((SELECT SUM(ValueAddedTaxFreeAmount) FROM [" + comboBox1.Text + "]..[DocumentDetails] AS tt WHERE tt.VoucherId = Documents.Id), 0), " +
+                        "MidTotal = ISNULL((SELECT SUM(ValueAddedTaxFreeAmount) FROM [" + comboBox1.Text + "]..[DocumentDetails] AS tt WHERE tt.VoucherId = Documents.Id), 0), " +
+                        "ValueAddedTaxTotal = 0, RowDiscountTotal = 0, SubDiscountTotal = 0, DiscountTotal = 0, ExciseTaxTotal = 0, ValueAddedTaxDiscount = 0, SpecialCommunicationTaxTotal = 0 " +
+                        "WHERE Id = '" + __forzaindmax + "'";
+                    WriteLog(_kod, "StokDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    _kod = "INSERT INTO [" + comboBox1.Text + "]..[Inventories] ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) " +
+                        "SELECT hr.ProductId, hr.Quantity, ISNULL((SELECT TOP 1 pu.UnitId FROM [" + comboBox1.Text + "]..[ProductUnits] pu WHERE pu.Id = hr.ProductUnitId), hr.ProductUnitId), 1, hr.Quantity, " + isInputBit + ", '" + _ks + "', '" + devirTarihSaat + "', " +
+                        "ISNULL((SELECT TOP 1 pu.UnitId FROM [" + comboBox1.Text + "]..[ProductUnits] pu WHERE pu.Id = hr.ProductUnitId), hr.ProductUnitId), " +
+                        "hr.VoucherId, hr.Id, hr.CreatedUserId, hr.CreatedAt, hr.UpdatedUserId, hr.UpdatedAt, hr.Status, hr.ProductUnitId, hr.Quantity, hr.PurchasePrice " +
+                        "FROM [" + comboBox1.Text + "]..[DocumentDetails] AS hr WHERE hr.VoucherId = '" + __forzaindmax + "'";
+                    WriteLog(_kod, "StokDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    _kod = "INSERT INTO [" + comboBox1.Text + "].[dbo].[UnitCostByDates] ([Date],[BusinessId],[WarehouseId],[ProductId],[Price],[BranchId],[UnitId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                        "SELECT Date, '" + __firmaind + "', WarehouseId, ProductId, Price, '" + __subeind + "', MainUnitId, CreatedUserId, CreatedAt, UpdatedUserId, UpdatedAt, Status " +
+                        "FROM [" + comboBox1.Text + "]..[Inventories] WHERE DocumentId = '" + __forzaindmax + "'";
+                    WriteLog(_kod, "StokDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    string eklenenStr = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM [" + comboBox1.Text + "]..[DocumentDetails] WHERE VoucherId = '" + __forzaindmax + "'");
+                    int eklenenAdet = 0;
+                    int.TryParse(eklenenStr, out eklenenAdet);
+                    toplamAktarilanKalem += eklenenAdet;
+                    toplamBelge++;
+                    LogEkle(string.Format("  ✅ [SQL] Stok Devir {0} fişi oluşturuldu: Depo [{1}] - Fiş [{2}] ({3} kalem)", tipEtiket, depoKodu, _number, eklenenAdet), Color.FromArgb(22, 101, 52));
+                }
+
+                if (toplamBelge == 0)
+                {
+                    LogEkle(string.Format("  ℹ️ [SQL] Aktarılacak Stok Devir {0} bakiyesi bulunamadı.", tipEtiket), Color.FromArgb(100, 116, 139));
                 }
             }
             catch (Exception ex)
             {
                 WriteLog(ex.ToString(), "SerVisHataLog");
                 HataKaydet(ex);
-
                 WriteLog(ex.ToString(), "StokDevirLog");
-
+                LogEkle("  ⛔ [SQL] Stok Devir hatası: " + ex.Message, Color.FromArgb(185, 28, 28));
             }
-
-
-
         }
 
 
@@ -2287,7 +2324,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                 __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1 Id FROM " + comboBox1.Text + "..Documents Order By CreatedAt desc");
 
 
-                                string _sqlkoduSeri = "SELECT * FROM (select COUNT(*) AS KS, STOKKODU,HR.SERINO, DEPOKODU AS DEPOKODU,DEPOKODU AS DEPOADI,ISNULL(1,1) AS STATUS,HR.ACIKLAMA,HR.STOKNO  from " + firma + donem + "VSERINUMARALITICARIMALLAR     AS HR LEFT JOIN " + firma + "TBLDEPOLAR AS DEP ON DEP.IND=  CASE WHEN GIRISBELGETIPI='37' THEN GIRISDEPOSU ELSE ALISDEPOSU END  LEFT JOIN " + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO where STOKTA='E' GROUP BY DEPOKODU,HR.ACIKLAMA,HR.STOKNO,STOKKODU,HR.SERINO) AS T WHERE T.DEPOKODU='" + TanimRootClass.Succes[i].KOD + "'";
+                                string _sqlkoduSeri = "SELECT * FROM (select COUNT(*) AS KS, STOKKODU,HR.SERINO, DEPOKODU AS DEPOKODU,DEPOKODU AS DEPOADI,ISNULL(1,1) AS STATUS,LEFT(ISNULL(HR.ACIKLAMA,''),200),HR.STOKNO  from " + firma + donem + "VSERINUMARALITICARIMALLAR     AS HR LEFT JOIN " + firma + "TBLDEPOLAR AS DEP ON DEP.IND=  CASE WHEN GIRISBELGETIPI='37' THEN GIRISDEPOSU ELSE ALISDEPOSU END  LEFT JOIN " + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO where STOKTA='E' GROUP BY DEPOKODU,LEFT(ISNULL(HR.ACIKLAMA,''),200),HR.STOKNO,STOKKODU,HR.SERINO) AS T WHERE T.DEPOKODU='" + TanimRootClass.Succes[i].KOD + "'";
                                 DataTable dts = SqlIslemleri.VerileriTabloyaDoldur(_sqlkoduSeri);
                                 TirnakKacir(dts);
                                 string jsonStringSeri = JsonConvert.SerializeObject(dts);
@@ -2303,7 +2340,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
 
 
-                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[DocumentDetails] ([VoucherId],[WaybillId],[BillId],[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[OrderTransactionId],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[WarehouseTransactionState],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ExciseTaxBase],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmax + "','00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000',0,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',ST.MALINCINSI,'','','" + TanimRootClassSeri.SeriNo[z].KS + "' AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),0,0,0,0,0,0,0,0,0,0,0,0,0,ISNULL(BR.KDV,0),0,0,0,0,0,ISNULL(ST.MALIYET,0),'00000000-0000-0000-0000-000000000000',0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',ISNULL(ST.MALIYET,0),'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',ISNULL(ST.MALIYET,0),1,1,0,NULL,0,0,NULL,NULL,0,'',0,'',0,0,0,0,0,0,NULL,'" + TanimRootClassSeri.SeriNo[z].KS + "','" + TanimRootClassSeri.SeriNo[z].KS + "',ISNULL(ST.MALIYET,0),NULL,NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + donem + "TBLDEPOENVANTER AS HR ON HR.STOKNO=ST.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLDEPOLAR AS DEP ON DEP.IND=HR.DEPO  WHERE ST.STOKTIPI  IN (100) AND  ST.STOKKODU='" + TanimRootClassSeri.SeriNo[z].STOKKODU + "' AND DEP.DEPOKODU='" + TanimRootClassSeri.SeriNo[z].DEPOKODU + "' GROUP BY   REPLACE(ST.STOKKODU,CHAR(39),''),ISNULL(ST.MALIYET,0),ST.MALINCINSI,BR.KDV,BR.BIRIMADI   HAVING   SUM(ENVANTER)>0";
+                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[DocumentDetails] ([VoucherId],[WaybillId],[BillId],[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[OrderTransactionId],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[WarehouseTransactionState],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ExciseTaxBase],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmax + "','00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000',0,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',ST.MALINCINSI,'','','" + TanimRootClassSeri.SeriNo[z].KS + "' AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId IN (SELECT Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),ISNULL(ST.MALIYET,0),0,0,0,0,0,0,0,0,0,0,0,0,0,ISNULL(BR.KDV,0),0,0,0,0,0,ISNULL(ST.MALIYET,0),'00000000-0000-0000-0000-000000000000',0,0,0,0,0,0,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',ISNULL(ST.MALIYET,0),'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',ISNULL(ST.MALIYET,0),1,1,0,NULL,0,0,NULL,NULL,0,'',0,'',0,0,0,0,0,0,NULL,'" + TanimRootClassSeri.SeriNo[z].KS + "','" + TanimRootClassSeri.SeriNo[z].KS + "',ISNULL(ST.MALIYET,0),NULL,NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + donem + "TBLDEPOENVANTER AS HR ON HR.STOKNO=ST.IND  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLDEPOLAR AS DEP ON DEP.IND=HR.DEPO  WHERE ST.STOKTIPI  IN (100) AND  ST.STOKKODU='" + TanimRootClassSeri.SeriNo[z].STOKKODU + "' AND DEP.DEPOKODU='" + TanimRootClassSeri.SeriNo[z].DEPOKODU + "' GROUP BY   REPLACE(ST.STOKKODU,CHAR(39),''),ISNULL(ST.MALIYET,0),ST.MALINCINSI,BR.KDV,BR.BIRIMADI   HAVING   SUM(ENVANTER)>0";
                                     WriteLog(_kod, "SeriNoStokDevirLog");
                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
 
@@ -2323,7 +2360,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
 
 
-                                    _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,ProductUnitId,1,hr.Quantity,1, '" + _ks + "',hr.CreatedAt,ProductUnitId,hr.VoucherId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.VoucherId='" + __forzaindmax + "' AND hr.Id=(SELECT top 1 Id  from  " + comboBox1.Text + ".[dbo].DocumentDetails  order by CreatedAt desc)";
+                                    _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,hr.ProductUnitId,ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),hr.Quantity*ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),1, '" + _ks + "',hr.CreatedAt,ProductUnitId,hr.VoucherId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.VoucherId='" + __forzaindmax + "' AND hr.Id=(SELECT top 1 Id  from  " + comboBox1.Text + ".[dbo].DocumentDetails  order by CreatedAt desc)";
                                     WriteLog(_kod, "SeriNoStokDevirLog");
                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
 
@@ -2582,6 +2619,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                     break;
 
                 case "33":
+
                     __forzabelgetipi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..DocumentTypes where JoinType= 1 and  ShortName='StkÇık' and Status=1");
                     __forzabelgetipiinput = SqlIslemleri.TekVeriOku("select IsInput from   " + comboBox1.Text + "..DocumentTypes where JoinType= 1     and  ShortName='StkÇık' and Status=1");
                     _tabloadi = "TBLSTKCIK";
@@ -2635,67 +2673,260 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
         void TirnakKacir(DataTable tablo)
         {
             if (tablo == null) return;
-            if (rbAktarimServis != null && rbAktarimServis.Checked) return;
+            bool sqlMod = (rbAktarimServis == null || !rbAktarimServis.Checked);
             foreach (DataColumn kol in tablo.Columns)
             {
-                if (kol.DataType != typeof(string) || kol.ReadOnly) continue;
-                foreach (DataRow satir in tablo.Rows)
+                if (kol.ReadOnly) continue;
+                string colUp = (kol.ColumnName ?? "").ToUpperInvariant();
+                if (kol.DataType == typeof(string))
                 {
-                    object v = satir[kol];
-                    if (v == null || v == DBNull.Value) continue;
-                    string s = (string)v;
-                    if (s.IndexOf('\'') >= 0) satir[kol] = s.Replace("'", "''");
+                    foreach (DataRow satir in tablo.Rows)
+                    {
+                        object v = satir[kol];
+                        if (v == null || v == DBNull.Value)
+                        {
+                            satir[kol] = (colUp == "PARABIRIMI") ? "TL" : "";
+                            continue;
+                        }
+                        string s = (string)v;
+                        if (colUp == "PARABIRIMI" && string.IsNullOrWhiteSpace(s)) s = "TL";
+                        if (sqlMod && s.IndexOf('\'') >= 0) s = s.Replace("'", "''");
+                        satir[kol] = s;
+                    }
+                }
+                else if (kol.DataType == typeof(decimal) || kol.DataType == typeof(double) || kol.DataType == typeof(float))
+                {
+                    bool isKur = (colUp == "KUR");
+                    foreach (DataRow satir in tablo.Rows)
+                    {
+                        object v = satir[kol];
+                        if (v == null || v == DBNull.Value)
+                        {
+                            satir[kol] = Convert.ChangeType(isKur ? 1 : 0, kol.DataType);
+                        }
+                        else if (isKur && Convert.ToDecimal(v) == 0m)
+                        {
+                            satir[kol] = Convert.ChangeType(1, kol.DataType);
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        //  API (Web Servis) aktarim yardimcilari  -  FORA-TEST Postman koleksiyonuna gore
+        // =====================================================================
+        /// <summary>API modunda Forza firmalarını (Businesses) Web API'den alıp "Forza Firma" listesine doldurur.</summary>
+        private void ApiFirmalariYukle(bool mesajGoster)
+        {
+            try
+            {
+                if (!ForzaApiClient.Instance.IsAuthenticated)
+                {
+                    var giris = ForzaApiClient.Instance.Login(txtApiUrl.Text, txtApiUser.Text, txtApiPass.Text);
+                    if (!giris.Success)
+                    {
+                        if (mesajGoster)
+                            MessageBox.Show("Forza Web API'ye bağlanılamadı!\r\nHata: " + giris.Message + "\r\n\r\n'Forza API Test' sekmesinden bağlantı bilgilerini kontrol ediniz.", "API Bağlantı Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                    txtApiToken.Text = giris.Token;
+                }
+
+                string url = "/api/Businesses/getlist?pageNumber=1&viewCount=500&filterParameters=" + Uri.EscapeDataString("{\"andOp\":[],\"orOp\":[]}") + "&orderParameters=[]&search=";
+                var yanit = ForzaApiClient.Instance.Get(url);
+                if (!yanit.Success || string.IsNullOrWhiteSpace(yanit.ResponseBody))
+                {
+                    if (mesajGoster)
+                        MessageBox.Show("Forza firma listesi alınamadı (HTTP " + yanit.StatusCode + ").\r\n" + (yanit.ErrorMessage ?? yanit.ResponseBody), "Forza Firma", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                var kok = Newtonsoft.Json.Linq.JToken.Parse(yanit.ResponseBody);
+                Newtonsoft.Json.Linq.JArray liste = kok as Newtonsoft.Json.Linq.JArray;
+                if (liste == null && kok.Type == Newtonsoft.Json.Linq.JTokenType.Object)
+                    liste = ((Newtonsoft.Json.Linq.JObject)kok)["businesses"] as Newtonsoft.Json.Linq.JArray;
+
+                DataTable dt = new DataTable();
+                dt.Columns.Add("ACIKLAMA", typeof(string));
+                dt.Columns.Add("IND", typeof(string));
+                if (liste != null)
+                {
+                    foreach (var b in liste)
+                    {
+                        string kod = (string)b["code"];
+                        if (string.IsNullOrEmpty(kod)) kod = (string)b["name"];
+                        string id = (string)b["id"];
+                        if (!string.IsNullOrEmpty(kod) && !string.IsNullOrEmpty(id)) dt.Rows.Add(kod, id);
+                    }
+                }
+                VeriBaglayici.ComboBoxDoldur(comboBox5, dt, "ACIKLAMA", "IND");
+                LogEkle(string.Format("🌐 [API] {0} Forza firması listelendi.", dt.Rows.Count), Color.FromArgb(79, 70, 229));
+            }
+            catch (Exception ex)
+            {
+                WriteLog(ex.ToString(), "SerVisHataLog");
+                if (mesajGoster) MessageBox.Show("Forza firma listesi okunamadı: " + ex.Message, "Forza Firma", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private ForzaApiAktarim ApiAktarimciOlustur()
+        {
+            string firmaKodu = (comboBox5.Text ?? "").Trim();
+            return new ForzaApiAktarim(ForzaApiClient.Instance, firmaKodu,
+                delegate (string mesaj, int seviye)
+                {
+                    Color renk = seviye == 1 ? Color.FromArgb(22, 101, 52)
+                               : (seviye == 2 ? Color.FromArgb(234, 88, 12)
+                               : (seviye == 3 ? Color.FromArgb(185, 28, 28) : Color.FromArgb(79, 70, 229)));
+                    LogEkle(mesaj, renk);
+                },
+                delegate (string metin, string dosya) { WriteLog(metin, dosya); },
+                delegate (int islenen, int toplam)
+                {
+                    try
+                    {
+                        if (toplam > 0)
+                        {
+                            progressBar1.Maximum = toplam;
+                            progressBar1.Value = Math.Min(islenen, toplam);
+                        }
+                    }
+                    catch { }
+                });
+        }
+
+        private void ApiAdimSonucu(string adim, string tur, ApiAktarimSonuc s)
+        {
+            if (s.Hatali > 0 && s.Basarili == 0 && s.Guncellenen == 0)
+            {
+                if (!_hataliAdimlar.Contains(adim)) _hataliAdimlar.Add(adim);
+                LogEkle(string.Format("⛔ [API] {0} aktarımı başarısız! {1} kayıt aktarılamadı (ayrıntı için ApiLog dosyalarına bakınız).", tur, s.Hatali), Color.FromArgb(220, 38, 38), true);
+            }
+            else if (s.Hatali > 0)
+            {
+                if (!_hataliAdimlar.Contains(adim)) _hataliAdimlar.Add(adim);
+                LogEkle(string.Format("⚠️ [API] {0} aktarımı kısmi tamamlandı: {1} yeni, {2} güncellendi, {3} hatalı, {4} atlandı.", tur, s.Basarili, s.Guncellenen, s.Hatali, s.Atlanan), Color.FromArgb(234, 88, 12), true);
+            }
+            else
+            {
+                LogEkle(string.Format("🎉 [API] {0} aktarımı tamamlandı: {1} yeni eklendi, {2} güncellendi, {3} atlandı.", tur, s.Basarili, s.Guncellenen, s.Atlanan), Color.FromArgb(22, 101, 52), true);
+            }
+        }
+
+        private void ApiStokAktar(string firma, string adimAdi)
+        {
+            string db = comboBox2.Text;
+            StringBuilder kodKolonlari = new StringBuilder();
+            for (int k = 1; k <= 20; k++)
+                kodKolonlari.Append(", ISNULL(ST.KOD").Append(k).Append(",'') AS KOD").Append(k);
+
+            string stokSql = "SELECT REPLACE(ST.STOKKODU,CHAR(39),'') AS KOD, ISNULL(ST.MALINCINSI,'') AS MALINCINSI, ISNULL(ST.STOKTIPI,0) AS STOKTIPI, "
+                + "ISNULL(BR.KDV,0) AS KDV, ISNULL(ST.ALISKDVORANI,0) AS ALISKDVORANI, ISNULL(ST.STATUS,1) AS STATUS, "
+                + "ISNULL(ST.ALISFIYATI,0) AS ALISFIYATI, ISNULL(ST.MALIYET,0) AS MALIYET, ISNULL(ST.APB,'TL') AS APB"
+                + kodKolonlari.ToString() + " "
+                + "FROM " + db + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + db + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND "
+                + "WHERE BR.IND IS NOT NULL AND (" + __StokKart + ")";
+
+            string birimSql = "SELECT REPLACE(ST.STOKKODU,CHAR(39),'') AS KOD, BR.BIRIMADI, ISNULL(BR.CARPAN,1) AS CARPAN, ISNULL(CAST(BR.ACIKLAMA2 AS NVARCHAR(200)),'') AS ACIKLAMA2, "
+                + "CASE WHEN BR.IND=ST.ANABIRIM THEN 1 ELSE 0 END AS ANABIRIMMI, ISNULL(BR.VARSAYILAN,0) AS VARSAYILAN, ISNULL(BR.BARCODE,'') AS BARCODE, ISNULL(BR.BARCODESTD,0) AS BARCODESTD, "
+                + "ISNULL(BR.KDVDAHIL,0) AS KDVDAHIL, "
+                + "ISNULL(BR.EN,0) AS EN, ISNULL(BR.BOY,0) AS BOY, ISNULL(BR.YUKSEKLIK,0) AS YUKSEKLIK, ISNULL(BR.ALAN,0) AS ALAN, ISNULL(BR.AGIRLIK,0) AS AGIRLIK, "
+                + "ISNULL(BR.SATISFIYATI1,0) AS SATISFIYATI1, ISNULL(BR.SATISFIYATI2,0) AS SATISFIYATI2, ISNULL(BR.SATISFIYATI3,0) AS SATISFIYATI3, "
+                + "ISNULL(BR.SATISFIYATI4,0) AS SATISFIYATI4, ISNULL(BR.SATISFIYATI5,0) AS SATISFIYATI5, ISNULL(BR.SATISFIYATI6,0) AS SATISFIYATI6, "
+                + "ISNULL(BR.PB1,'TL') AS PB1, ISNULL(BR.PB2,'TL') AS PB2, ISNULL(BR.PB3,'TL') AS PB3, "
+                + "ISNULL(BR.PB4,'TL') AS PB4, ISNULL(BR.PB5,'TL') AS PB5, ISNULL(BR.PB6,'TL') AS PB6 "
+                + "FROM " + db + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + db + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO "
+                + "WHERE BR.IND IS NOT NULL AND (" + __StokKart + ")";
+
+            DataTable stoklar = CalistirApiGorevi(() => SqlIslemleri.VerileriTabloyaDoldur(stokSql));
+            DataTable birimler = CalistirApiGorevi(() => SqlIslemleri.VerileriTabloyaDoldur(birimSql));
+
+            ForzaApiAktarim aktarimci = ApiAktarimciOlustur();
+            string subeAdi;
+            string subeId = aktarimci.VarsayilanSubeId(out subeAdi);
+            LogEkle(string.Format("  ℹ️ [API] Hedef Şube: {0} ({1})", !string.IsNullOrEmpty(subeAdi) ? subeAdi : "Varsayılan Şube", subeId ?? "Belirtilmedi"), Color.FromArgb(79, 70, 229));
+
+            bool firmaBazli = (this.checkBox1 != null && this.checkBox1.Checked);
+            ApiAktarimSonuc sonuc = aktarimci.StokAktar(stoklar, birimler, subeId, firmaBazli);
+            ApiAdimSonucu(adimAdi, "Stok", sonuc);
+        }
+
+        private void ApiFORZAKolonlariniHazirla(string firma, string donem)
+        {
+            string[] tablolar = new string[] {
+                "TBLPROFATBASLIK", "TBLSAYIMGIRISBASLIK", "TBLSAYIMCIKISBASLIK", "TBLSATFATBASLIK", "TBLALSIPBASLIK",
+                "TBLVERSIPBASLIK", "TBLALFATBASLIK", "TBLSTKGIRBASLIK", "TBLSTKCIKBASLIK", "TBLSATIRSBASLIK",
+                "TBLALIRSBASLIK", "TBLSBASLIK"
+            };
+            foreach (string tablo in tablolar)
+            {
+                try
+                {
+                    SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF OBJECT_ID('" + firma + donem + tablo + "') IS NOT NULL AND COL_LENGTH('" + firma + donem + tablo + "', 'FORZA') IS NULL BEGIN ALTER TABLE " + firma + donem + tablo + " ADD FORZA BIT END");
+                }
+                catch (Exception ex)
+                {
+                    WriteLog("FORZA kolonu hazırlanamadı (" + tablo + "): " + ex.Message, "BelgelerLog");
                 }
             }
         }
 
         void BelgeAktarim(string firma, string donem, string Tip)
         {
-            if (rbAktarimServis != null && rbAktarimServis.Checked)
+            bool apiModu = (rbAktarimServis != null && rbAktarimServis.Checked);
+            if (apiModu)
             {
-                LogEkle("  ℹ️ [API] Belge aktarımı Forza API mimarisinde doğrudan desteklenmemektedir (Doğrudan SQL yöntemi gerektirir).", Color.FromArgb(234, 88, 12), true);
-                return;
+                // API modunda Vega tarafina FORZA isaret kolonlari ve gerekli kalan siparis view'lari hazirlanir
+                ApiFORZAKolonlariniHazirla(firma, donem);
+                try
+                {
+                    SqlIslemleri.InsertUpdateDeleteYap("USE [" + comboBox2.Text + "]; IF OBJECT_ID('dbo.[" + firma + donem + "TBLALSIPKALANSIPARIS]') IS NULL EXEC('CREATE VIEW dbo.[" + firma + donem + "TBLALSIPKALANSIPARIS] AS SELECT IND AS BSIPIND FROM dbo.[" + firma + donem + "TBLALSIPBASLIK] WHERE 1=0')");
+                    SqlIslemleri.InsertUpdateDeleteYap("USE [" + comboBox2.Text + "]; IF OBJECT_ID('dbo.[" + firma + donem + "TBLVERSIPKALANSIPARIS]') IS NULL EXEC('CREATE VIEW dbo.[" + firma + donem + "TBLVERSIPKALANSIPARIS] AS SELECT IND AS BSIPIND FROM dbo.[" + firma + donem + "TBLVERSIPBASLIK] WHERE 1=0')");
+                }
+                catch { }
             }
 
             string _belgekontrol = "";
+                if (Tip == "0" && (rbAktarimServis == null || !rbAktarimServis.Checked) && chkHizliTopluSql != null && chkHizliTopluSql.Checked) { BelgelerTopluSqlBatch(firma, donem); return; }
             SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF OBJECT_ID('TBLANLIKVIEW', 'U') IS NOT NULL drop table TBLANLIKVIEW ");
 
 
             string _anlikveri = @"AKTIFfirma SELECT * INTO TBLANLIKVIEW  FROM (
          
                     
-                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLPROFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLPROFATBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
+                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLPROFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLPROFATBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
                              UNION
          
-                              select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSATFATBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0 AND ISNULL(HR.BELGETIPI,0) NOT IN (151)
+                              select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSATFATBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0 AND ISNULL(HR.BELGETIPI,0) NOT IN (151)
                                 UNION
-                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSAYIMGIRISHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMGIRISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMGIRISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSAYIMGIRISBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
+                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSAYIMGIRISHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMGIRISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMGIRISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSAYIMGIRISBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
                             
                              UNION
-                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSAYIMCIKISHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMCIKISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMCIKISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSAYIMCIKISBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
+                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSAYIMCIKISHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMCIKISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSAYIMCIKISHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSAYIMCIKISBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
                             
                             UNION
-                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,'ÜRETİMCARİ' AS FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
+                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,'ÜRETİMCARİ' AS FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=0
                              UNION
                             
-                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSATFATBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=1 AND ISNULL(HR.BELGETIPI,0) NOT IN (151)
+                            select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU, HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSATFATBASLIK AS HR  LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0  AND IADE=1 AND ISNULL(HR.BELGETIPI,0) NOT IN (151)
                             UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLALFATBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND IADE=0 
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLALFATBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND IADE=0 
                             UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLALFATBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND IADE=1 
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALFATHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLALFATBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND IADE=1 
                               
                             UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSTKGIRHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSTKGIRHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM F0101D0001TBLSTKGIRHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSTKGIRBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE CAR.IND>0 AND  ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSTKGIRHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSTKGIRHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM F0101D0001TBLSTKGIRHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSTKGIRBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE CAR.IND>0 AND  ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 
                              UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSTKCIKHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSTKCIKHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSTKCIKHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSTKCIKBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE CAR.IND>0 AND  ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSTKCIKHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSTKCIKHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSTKCIKHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSTKCIKBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE CAR.IND>0 AND  ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 
                              UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSATIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSATIRSBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND ISNULL(HR.BELGETIPI, 0) NOT IN (151) 
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLSATIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*FIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLSATIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM F0101D0001TBLSATIRSBASLIK AS HR LEFT JOIN F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND ISNULL(HR.BELGETIPI, 0) NOT IN (151) 
                              UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM   F0101D0001TBLALIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM  F0101D0001TBLALIRSBASLIK AS HR LEFT JOIN  F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND ISNULL(HR.BELGETIPI, 0) NOT IN (151) 
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM   F0101D0001TBLALIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALIRSHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM  F0101D0001TBLALIRSBASLIK AS HR LEFT JOIN  F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE ISNULL(CONVERTED,0)=0 AND  ISNULL(FORZA,'0')=0 AND IPTAL=0 AND ISNULL(HR.BELGETIPI, 0) NOT IN (151) 
                              UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM   F0101D0001TBLALSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM  F0101D0001TBLALSIPBASLIK AS HR LEFT JOIN  F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE ISNULL(FORZA,'0')=0 AND IPTAL=0 AND HR.IND IN (SELECT BSIPIND FROM F0101D0001TBLALSIPKALANSIPARIS) 
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLALSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM   F0101D0001TBLALSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLALSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM  F0101D0001TBLALSIPBASLIK AS HR LEFT JOIN  F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE ISNULL(FORZA,'0')=0 AND IPTAL=0 AND HR.IND IN (SELECT BSIPIND FROM F0101D0001TBLALSIPKALANSIPARIS) 
                              UNION
-                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLVERSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM   F0101D0001TBLVERSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLVERSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, IADE,KDV,CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM  F0101D0001TBLVERSIPBASLIK AS HR LEFT JOIN  F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE ISNULL(FORZA,'0')=0 AND IPTAL=0  AND HR.IND IN (SELECT BSIPIND FROM F0101D0001TBLVERSIPKALANSIPARIS)                            
+                             select ISNULL(STOKHAREKETEYAZ,1) AS STOKHAREKETEYAZ,ISNULL(CARIHAREKETEYAZ,1) AS CARIHAREKETEYAZ,CAST(CONVERT(nvarchar(10),TARIH,102)+'  '+CONVERT(nvarchar(10),CREDATE,108) AS datetime) AS CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL((SELECT SUM((GERCEKTOPLAM*KDV)/100) FROM  F0101D0001TBLVERSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS TOPKDV,ISNULL((SELECT SUM(GERCEKTOPLAM) FROM   F0101D0001TBLVERSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT1,ISNULL((SELECT SUM(MIKTAR*AFIYATI)-SUM(GERCEKTOPLAM) FROM  F0101D0001TBLVERSIPHAREKET WHERE EVRAKNO=HR.IND),0) AS GT,HR.IND,CAR.FIRMAKODU,ISNULL(DEP.DEPOKODU,'MERKEZ') AS DEPOKODU,HR.TARIH,ISNULL(HR.BELGENO,'BOS') AS BELGENO,HR.BELGETIPI,ISNULL(CAST(HR.ALTNOT AS nvarchar(4000)),'') AS ACIKLAMA,ISNULL(HR.OZELKOD1,'') AS OZELKOD1,ISNULL(HR.OZELKOD2,'') AS OZELKOD2,ISNULL(HR.OZELKOD3,'') AS OZELKOD3,ISNULL(HR.OZELKOD4,'') AS OZELKOD4,ISNULL(HR.OZELKOD5,'') AS OZELKOD5,ISNULL(HR.OZELKOD6,'') AS OZELKOD6, ISNULL(HR.OZELKOD7,'') AS OZELKOD7, ISNULL(HR.OZELKOD8,'') AS OZELKOD8, ISNULL(HR.OZELKOD9,'') AS OZELKOD9, ISNULL(IADE,0) AS IADE,ISNULL(KDV,0) AS KDV,ISNULL(CONVERTED,0) AS CONVERTED,HR.ARATOPLAM,HR.PARABIRIMI,HR.KUR,HR.TUTAR,ALT1,ALT2,ALT3,ALT4,NEWID() AS TEKIL   FROM  F0101D0001TBLVERSIPBASLIK AS HR LEFT JOIN  F0101TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN F0101TBLDEPOLAR AS DEP ON DEP.IND=HR.HAREKETDEPOSU  WHERE ISNULL(FORZA,'0')=0 AND IPTAL=0  AND HR.IND IN (SELECT BSIPIND FROM F0101D0001TBLVERSIPKALANSIPARIS)                            
                              ) AS T";
 
             _anlikveri = _anlikveri.ToString().Replace("F0101", firma).Replace("D0001", donem).Replace("AKTIFfirma", "USE " + comboBox2.Text + " ");
@@ -2743,10 +2974,11 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
 
 
+                if (Tip == "0" && !apiModu && chkHizliTopluSql != null && chkHizliTopluSql.Checked) { BelgelerTopluSqlBatch(firma, donem); return; }
                 switch (Tip)
                 {
                     case "0":
-                        _sqlkodu = @"SELECT CAST(STOKHAREKETEYAZ AS INT)  AS STOKHAREKETEYAZ,CAST(CARIHAREKETEYAZ AS INT) AS CARIHAREKETEYAZ,CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT1/GT1)*100 END,0) AS ALT1ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT2/GT1)*100 END,0) AS ALT2ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT3/GT1)*100 END,0) AS ALT3ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT4/GT1)*100 END,0) AS ALT4ISKORANI,CAST(GT-(ISNULL(ALT1,0)+ISNULL(ALT2,0)+ISNULL(ALT3,0)+ISNULL(ALT4,0)) AS decimal(28,2)) AS HISKONTO,ISNULL(ALT1,0)+ISNULL(ALT2,0)+ISNULL(ALT3,0)+ISNULL(ALT4,0) AS TOPLAMISKONTO,ISNULL([TOPKDV],0)-ISNULL([KDVISK],0) AS TOPKDV,CAST([GT1] AS decimal(28,4)) AS GT1,CAST([GT] AS decimal(28,4)) AS GT,[IND],[FIRMAKODU],[DEPOKODU],[TARIH],[BELGENO],[BELGETIPI],[ACIKLAMA],[OZELKOD1],[OZELKOD2],[OZELKOD3],[OZELKOD4],[OZELKOD5],[OZELKOD6],[OZELKOD7],[OZELKOD8],[OZELKOD9],[IADE],[KDV],[CONVERTED],CAST([GT1] AS decimal(28,4))+CAST([GT] AS decimal(28,4)) AS ARATOPLAM,[PARABIRIMI],ISNULL([KUR],0) AS KUR,ISNULL([TUTAR],0) AS TUTAR,ISNULL([ALT1],0) AS ALT1,ISNULL([ALT2],0) AS ALT2,ISNULL([ALT3],0) AS ALT3,ISNULL([ALT4],0) AS ALT4,[TEKIL] ,ISNULL([TUTAR],0)/ISNULL(NULLIF([KUR],0),1) AS DTUTAR FROM " + comboBox2.Text + "..[TBLANLIKVIEW] WHERE TARIH>='" + strStartDate + "' AND BELGETIPI IN (30,20,21,22,23,26,27,28,29,31,32,33,34,96,97,45,46,93,94,103,104) ";
+                        _sqlkodu = @"SELECT CAST(STOKHAREKETEYAZ AS INT)  AS STOKHAREKETEYAZ,CAST(CARIHAREKETEYAZ AS INT) AS CARIHAREKETEYAZ,CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT1/GT1)*100 END,0) AS ALT1ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT2/GT1)*100 END,0) AS ALT2ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT3/GT1)*100 END,0) AS ALT3ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT4/GT1)*100 END,0) AS ALT4ISKORANI,CAST(GT-(ISNULL(ALT1,0)+ISNULL(ALT2,0)+ISNULL(ALT3,0)+ISNULL(ALT4,0)) AS decimal(28,2)) AS HISKONTO,ISNULL(ALT1,0)+ISNULL(ALT2,0)+ISNULL(ALT3,0)+ISNULL(ALT4,0) AS TOPLAMISKONTO,ISNULL([TOPKDV],0)-ISNULL([KDVISK],0) AS TOPKDV,CAST([GT1] AS decimal(28,4)) AS GT1,CAST([GT] AS decimal(28,4)) AS GT,[IND],[FIRMAKODU],[DEPOKODU],[TARIH],[BELGENO],[BELGETIPI],[ACIKLAMA],[OZELKOD1],[OZELKOD2],[OZELKOD3],[OZELKOD4],[OZELKOD5],[OZELKOD6],[OZELKOD7],[OZELKOD8],[OZELKOD9],[IADE],[KDV],[CONVERTED],CAST([GT1] AS decimal(28,4))+CAST([GT] AS decimal(28,4)) AS ARATOPLAM,[PARABIRIMI],ISNULL([KUR],0) AS KUR,ISNULL([TUTAR],0) AS TUTAR,ISNULL([ALT1],0) AS ALT1,ISNULL([ALT2],0) AS ALT2,ISNULL([ALT3],0) AS ALT3,ISNULL([ALT4],0) AS ALT4,[TEKIL] ,ISNULL([TUTAR],0)/ISNULL(NULLIF([KUR],0),1) AS DTUTAR FROM " + comboBox2.Text + "..[TBLANLIKVIEW] WHERE TARIH>='" + strStartDate + "' AND BELGETIPI IN (30,20,21,22,23,26,27,28,29,31,32,33,34,35,96,97,45,46,93,94,103,104) ";
                         break;
                     case "2":
                         _sqlkodu = @"SELECT CAST(STOKHAREKETEYAZ AS INT)  AS STOKHAREKETEYAZ,CAST(CARIHAREKETEYAZ AS INT) AS CARIHAREKETEYAZ,CREDATE,ISNULL(KDVISK,0) AS KDVISK,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT1/GT1)*100 END,0) AS ALT1ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT2/GT1)*100 END,0) AS ALT2ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT3/GT1)*100 END,0) AS ALT3ISKORANI,ISNULL(case WHEN GT1=0 THEN 0 ELSE (ALT4/GT1)*100 END,0) AS ALT4ISKORANI,CAST(GT-(ISNULL(ALT1,0)+ISNULL(ALT2,0)+ISNULL(ALT3,0)+ISNULL(ALT4,0)) AS decimal(28,2)) AS HISKONTO,ISNULL(ALT1,0)+ISNULL(ALT2,0)+ISNULL(ALT3,0)+ISNULL(ALT4,0) AS TOPLAMISKONTO,ISNULL([TOPKDV],0)-ISNULL([KDVISK],0) AS TOPKDV,CAST([GT1] AS decimal(28,4)) AS GT1,CAST([GT] AS decimal(28,4)) AS GT,[IND],[FIRMAKODU],[DEPOKODU],[TARIH],[BELGENO],[BELGETIPI],[ACIKLAMA],[OZELKOD1],[OZELKOD2],[OZELKOD3],[OZELKOD4],[OZELKOD5],[OZELKOD6],[OZELKOD7],[OZELKOD8],[OZELKOD9],[IADE],[KDV],[CONVERTED],CAST([GT1] AS decimal(28,4))+CAST([GT] AS decimal(28,4)) AS ARATOPLAM,[PARABIRIMI],ISNULL([KUR],0) AS KUR,ISNULL([TUTAR],0) AS TUTAR,ISNULL([ALT1],0) AS ALT1,ISNULL([ALT2],0) AS ALT2,ISNULL([ALT3],0) AS ALT3,ISNULL([ALT4],0) AS ALT4,[TEKIL] ,ISNULL([TUTAR],0)/ISNULL(NULLIF([KUR],0),1) AS DTUTAR FROM " + comboBox2.Text + "..[TBLANLIKVIEW] WHERE TARIH>='" + strStartDate + "' AND BELGETIPI IN (24) ";
@@ -2764,56 +2996,71 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 string jsonString = JsonConvert.SerializeObject(dt);
                 jsonString = jsonString.ToString();
                 jsonString = "{" + (char)34 + "Succes" + (char)34 + ":" + jsonString.ToString() + "}";
-                WriteLog(jsonString, "BelgelerLog");
-                TrendyolProduct.BelgeClasss.RootBelge TanimRootClass = JsonConvert.DeserializeObject<TrendyolProduct.BelgeClasss.RootBelge>(jsonString);
+                // RAM/Disk optimizasyonu: dev JSON logu kapatildi
+                TrendyolProduct.BelgeClasss.RootBelge TanimRootClass = JsonConvert.DeserializeObject<TrendyolProduct.BelgeClasss.RootBelge>(jsonString); jsonString = null;
                 /*WriteLog(jsonString, "StokDevirLog");*/
                 if (TanimRootClass == null || TanimRootClass.Succes == null || TanimRootClass.Succes.Count == 0)
                 {
                     LogEkle("  ℹ️ Aktarılacak kriterlere uygun belge bulunamadı veya sonuç boş döndü.", Color.FromArgb(100, 116, 139), true);
                     return;
                 }
+                if (apiModu)
+                {
+                    ApiAktarimSonuc belgeSonuc = ApiAktarimciOlustur().BelgeAktar(TanimRootClass.Succes, comboBox2.Text, firma, donem,
+                        delegate (string vegaSql) { return SqlIslemleri.VerileriTabloyaDoldur(vegaSql); },
+                        delegate (TrendyolProduct.BelgeClasss.Succe belge, ForzaApiAktarim.BelgeTipiBilgi bilgi)
+                        {
+                            SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + comboBox2.Text + ".." + firma + donem + bilgi.Tablo + "BASLIK SET FORZA=1 WHERE BELGETIPI='" + belge.BELGETIPI + "' AND IND='" + belge.IND + "'");
+                        });
+                    ApiAdimSonucu(_aktifAdim ?? "Belgeler", "Belge", belgeSonuc);
+                    return;
+                }
+                // Performans: Sabit tablolari (Para Birimi, Sube, Kasa, Depo, Cari) tek seferde RAM onbellegine al
+                Dictionary<string, string> _cacheCurrency = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                DataTable _dtCur = SqlIslemleri.VerileriTabloyaDoldur("SELECT Name, CAST(Id AS NVARCHAR(50)) AS Id FROM " + comboBox1.Text + "..CurrencyUnits");
+                if (_dtCur != null) foreach (DataRow r in _dtCur.Rows) { string k = Convert.ToString(r["Name"]).Trim(); if (!_cacheCurrency.ContainsKey(k)) _cacheCurrency[k] = Convert.ToString(r["Id"]); }
+
+                Dictionary<string, string> _cacheBranches = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                DataTable _dtBr = SqlIslemleri.VerileriTabloyaDoldur("SELECT Name, CAST(Id AS NVARCHAR(50)) AS Id FROM " + comboBox1.Text + "..Branches WHERE Status=1");
+                if (_dtBr != null) foreach (DataRow r in _dtBr.Rows) { string k = Convert.ToString(r["Name"]).Trim(); if (!_cacheBranches.ContainsKey(k)) _cacheBranches[k] = Convert.ToString(r["Id"]); }
+                string _defaultMerkezBranch = _cacheBranches.ContainsKey("MERKEZ") ? _cacheBranches["MERKEZ"] : (_cacheBranches.Count > 0 ? _cacheBranches.Values.First() : "00000000-0000-0000-0000-000000000000");
+
+                Dictionary<string, string> _cacheCashiers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                DataTable _dtCs = SqlIslemleri.VerileriTabloyaDoldur("SELECT Name, CAST(Id AS NVARCHAR(50)) AS Id FROM " + comboBox1.Text + "..Cashiers WHERE Status=1");
+                if (_dtCs != null) foreach (DataRow r in _dtCs.Rows) { string k = Convert.ToString(r["Name"]).Trim(); if (!_cacheCashiers.ContainsKey(k)) _cacheCashiers[k] = Convert.ToString(r["Id"]); }
+
+                Dictionary<string, string> _cacheWarehouses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                DataTable _dtWh = SqlIslemleri.VerileriTabloyaDoldur("SELECT Name, CAST(Id AS NVARCHAR(50)) AS Id FROM " + comboBox1.Text + "..Warehouses");
+                if (_dtWh != null) foreach (DataRow r in _dtWh.Rows) { string k = Convert.ToString(r["Name"]).Trim(); if (!_cacheWarehouses.ContainsKey(k)) _cacheWarehouses[k] = Convert.ToString(r["Id"]); }
+
+                Dictionary<string, string> _cacheCustomers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                DataTable _dtCust = SqlIslemleri.VerileriTabloyaDoldur("SELECT CustomerNumber, CAST(Id AS NVARCHAR(50)) AS Id FROM " + comboBox1.Text + "..Customers");
+                if (_dtCust != null) foreach (DataRow r in _dtCust.Rows) { string k = Convert.ToString(r["CustomerNumber"]).Trim(); if (!_cacheCustomers.ContainsKey(k)) _cacheCustomers[k] = Convert.ToString(r["Id"]); }
+
                 progressBar1.Maximum = TanimRootClass.Succes.Count();
                 for (int i = 0; i < TanimRootClass.Succes.Count(); i++)
                 {
+                    string _pbKey = "TRY";
+                    if (TanimRootClass.Succes[i].PARABIRIMI == "$") _pbKey = "USD";
+                    else if (TanimRootClass.Succes[i].PARABIRIMI == "€") _pbKey = "EUR";
+                    __parabirimi = _cacheCurrency.ContainsKey(_pbKey) ? _cacheCurrency[_pbKey] : (_cacheCurrency.ContainsKey("TRY") ? _cacheCurrency["TRY"] : "");
 
-
-
-                    switch (TanimRootClass.Succes[i].PARABIRIMI)
-                    {
-                        case "TL":
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='TRY'");
-
-
-                            break;
-                        case "$":
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='USD'");
-                            break;
-
-                        case "€":
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='EUR'");
-                            break;
-                        default:
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='TRY'");
-                            break;
-                    }
-
-
-                    __subeind = SqlIslemleri.TekVeriOku("SELECT ISNULL(MIN(Id),(SELECT MIN(Id) from " + comboBox1.Text + "..Branches  where  NAME='MERKEZ' AND  Status=1))   FROM " + comboBox1.Text + "..Branches  where NAME='" + TanimRootClass.Succes[i].OZELKOD1 + "' AND  Status=1");
-                    __kasaind = SqlIslemleri.TekVeriOku("SELECT ISNULL(MIN(Id),(SELECT MIN(Id) from " + comboBox1.Text + "..Branches  where  NAME='MERKEZ' AND  Status=1))   FROM " + comboBox1.Text + "..Cashiers  where NAME='" + TanimRootClass.Succes[i].OZELKOD2 + "' AND  Status=1");
-                    /*__kasaind = SqlIslemleri.TekVeriOku("SELECT ISNULL(MIN(Id),'00000000-0000-0000-0000-000000000000') FROM " + comboBox1.Text + "..Cashiers where NAME='" + TanimRootClass.Succes[i].OZELKOD1 + "' AND Status=1");*/
+                    string _ok1 = TanimRootClass.Succes[i].OZELKOD1 != null ? TanimRootClass.Succes[i].OZELKOD1.ToString().Trim() : "";
+                    string _ok2 = TanimRootClass.Succes[i].OZELKOD2 != null ? TanimRootClass.Succes[i].OZELKOD2.ToString().Trim() : "";
+                    __subeind = (!string.IsNullOrEmpty(_ok1) && _cacheBranches.ContainsKey(_ok1)) ? _cacheBranches[_ok1] : _defaultMerkezBranch;
+                    __kasaind = (!string.IsNullOrEmpty(_ok2) && _cacheCashiers.ContainsKey(_ok2)) ? _cacheCashiers[_ok2] : _defaultMerkezBranch;
 
                     _number = TanimRootClass.Succes[i].BELGENO;
-                    WriteLog(_number, "BelgelerLog");
-                    WriteLog(TanimRootClass.Succes[i].BELGETIPI.ToString(), "BelgelerLog");
                     progressBar1.Value = i;
 
-                    string _depoKodu = TanimRootClass.Succes[i].DEPOKODU != null ? TanimRootClass.Succes[i].DEPOKODU.ToString().Replace("'", "") : "MERKEZ";
-                    string _firmaKodu = TanimRootClass.Succes[i].FIRMAKODU != null ? TanimRootClass.Succes[i].FIRMAKODU.ToString().Replace("'", "") : "";
+                    string _depoKodu = TanimRootClass.Succes[i].DEPOKODU != null ? TanimRootClass.Succes[i].DEPOKODU.ToString().Replace("'", "").Trim() : "MERKEZ";
+                    string _firmaKodu = TanimRootClass.Succes[i].FIRMAKODU != null ? TanimRootClass.Succes[i].FIRMAKODU.ToString().Replace("'", "").Trim() : "";
 
-                    _ks = SqlIslemleri.TekVeriOku("SELECT COUNT(Id) FROM " + comboBox1.Text + "..[Warehouses] WHERE  [Name]='" + _depoKodu + "'");
-                    __forzacariind = !string.IsNullOrEmpty(_firmaKodu) 
-                        ? SqlIslemleri.TekVeriOku("SELECT COUNT(Id) FROM " + comboBox1.Text + "..[Customers] WHERE  [CustomerNumber]='" + _firmaKodu + "'") 
-                        : "0";
+                    string _depoIdCache = _cacheWarehouses.ContainsKey(_depoKodu) ? _cacheWarehouses[_depoKodu] : "";
+                    string _cariIdCache = (!string.IsNullOrEmpty(_firmaKodu) && _cacheCustomers.ContainsKey(_firmaKodu)) ? _cacheCustomers[_firmaKodu] : "";
+
+                    _ks = string.IsNullOrEmpty(_depoIdCache) ? "0" : _depoIdCache;
+                    __forzacariind = string.IsNullOrEmpty(_cariIdCache) ? "0" : _cariIdCache;
 
                     belgegönder(TanimRootClass.Succes[i].BELGETIPI.ToString());
 
@@ -2832,15 +3079,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                     WriteLog(_number, "AktarilmayanBelgeler");
                                     break;
                                 default:
-
-
                                     strStartDate = Convert.ToDateTime(TanimRootClass.Succes[i].CREDATE).ToString("yyyy-MM-dd HH:mm:ss");
-                                    __forzacariind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Customers] WHERE  [CustomerNumber]='" + _firmaKodu + "'");
-
                                     _kod = "";
-
-
-                                    belgegönder(TanimRootClass.Succes[i].BELGETIPI.ToString());
 
 
                                     _ks1 = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox2.Text + ".." + firma + donem + _tabloadi + "HAREKET AS HR  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON BR.IND=HR.BIRIMEX  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO WHERE EVRAKNO='" + TanimRootClass.Succes[i].IND + "' AND (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS  NULL");
@@ -2854,53 +3094,53 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
                                                 case "24":
 
-                                                    _ks = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Warehouses] WHERE  [Name]='" + TanimRootClass.Succes[i].DEPOKODU + "'");
+                                                    // _ks zaten _cacheWarehouses onbelleginden alindi
                                                     _belgekontrol = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox1.Text + "..Orders WHERE Status=1 and Number='" + TanimRootClass.Succes[i].BELGENO + "' AND CustomerId='" + __forzacariind + "' AND CONVERT(nvarchar(10),date,102)='" + Convert.ToDateTime(strStartDate).ToString("yyyy.MM.dd") + "'");
                                                     if (_belgekontrol != "0")
                                                     {
                                                         continue;
                                                     }
                                                     _kod = "INSERT INTO " + comboBox1.Text + "..Orders ([DocumentTypeId],[Number],[Date],[CustomerId],[CustomerAddressId],[CustomerName],[BranchId],[CashierId],[DocumentKindId],[UserId]  ,[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[SubDiscount1],[SubDiscount2],[SubDiscount3],[SubDiscount4],[SubTotal],[RowDiscountTotal],[SubDiscountTotal],[DiscountTotal],[MidTotal],[SpecialCommunicationTaxTotal],[ExciseTaxTotal],[ValueAddedTaxTotal],[ValueAddedTaxDiscount],[GrandTotal],[SpecialExpenseAmountTotal],[SpecialDiscountAmountTotal],[IsEWaybill],[EWaybillAlias],[EWaybillId],[EWaybillStatus],[EWaybillDescription],[IsEBill],[EBillAlias],[EBillId],[EBillStatus],[EBillDescription],[IsETrade],[ETradeId],[ETradeStatus],[ETradeDescription],[BusinessId],[EBillType],[DocumentDescription],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IntegrationStatusType],[EBillResponseId],[EBillResponse],[EBillResponseMessage],[EWaybillResponseId],[EWaybillResponse],[EWaybillResponseMessage],[ETradeResponseId],[ETradeResponse],[ETradeResponseMessage],[WarehouseTransactionId],[EBillScenario],[EArchiveDeliveryType],[IsLocked],[IsPrinted],[IsWriteToStock],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select '" + __forzabelgetipi + "','" + _number + "','" + strStartDate + "','" + __forzacariind + "',ISNULL((SELECT max(Id) from " + comboBox1.Text + "..CustomerAddresses where CustomerId='" + __forzacariind + "'),'00000000-0000-0000-0000-000000000000'),ISNULL((SELECT Name from " + comboBox1.Text + "..Customers where CustomerNumber='" + TanimRootClass.Succes[i].FIRMAKODU + "'),'00000000-0000-0000-0000-000000000000'),'" + __subeind + "','" + __kasaind + "','00000000-0000-0000-0000-000000000000','" + _forzakullaniciind + "','" + TanimRootClass.Succes[i].OZELKOD3 + "','" + TanimRootClass.Succes[i].OZELKOD4 + "','" + TanimRootClass.Succes[i].OZELKOD5 + "','" + TanimRootClass.Succes[i].OZELKOD6 + "','" + TanimRootClass.Succes[i].IND + "','" + TanimRootClass.Succes[i].ALT1ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT2ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT3ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT4ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ARATOPLAM.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].GT1.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].GT.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "',0,0,'" + TanimRootClass.Succes[i].TOPKDV.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KDVISK.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "',0,0,0,NULL,'00000000-0000-0000-0000-000000000000',1,'',0,'','00000000-0000-0000-0000-000000000000',1,'',0,'',1,'','" + __firmaind + "','',NULL,'" + __parabirimi + "','" + TanimRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',2,'00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',1,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000','','',NULL,0,1,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1";
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                     __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1 Id FROM " + comboBox1.Text + "..Orders Order By CreatedAt desc");
                                                     SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + comboBox1.Text + "..Orders SET  RowDiscountTotal='" + TanimRootClass.Succes[i].HISKONTO.ToString().Replace(",", ".") + "',DiscountTotal='" + TanimRootClass.Succes[i].GT.ToString().Replace(",", ".") + "',SubDiscountTotal='" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "',MidTotal='" + TanimRootClass.Succes[i].GT1.ToString().Replace(",", ".") + "' WHERE Id='" + __forzaindmax + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD6 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD6)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD7 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD7)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD8 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD8)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD9 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD9)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[OrderDetails] (OrderId,[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmax + "',ISNULL(SATIRNO,0) SATIRNO,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',HR.MALINCINSI,'','',HR.MIKTAR AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(HR." + _tipi + ",0)/ISNULL(NULLIF(HR.KUR,0),1),ISNULL(HR." + _tipi + ",0),MIKTAR*ISNULL(HR." + _tipi + ",0),ISNULL(ISK1,0),ISNULL(ISK2,0),ISNULL(ISK3,0),ISNULL(ISK4,0),ISNULL(ISK5,0),ISNULL(ISK6,0),0,0,0,0,((ISNULL(HR." + _tipi + ",0)*HR.MIKTAR)-HR.GERCEKTOPLAM)-ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0),ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0) AS ALT1,GERCEKTOPLAM,ISNULL(HR.OIV,0),0,ISNULL(HR.OTV,0),0,GERCEKTOPLAM,ISNULL(HR.KDV,0),((GERCEKTOPLAM*HR.KDV)/100)-CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,ISNULL((SELECT Id  FROM [" + comboBox1.Text + "].[dbo].[ValueAddedTaxExemptionRates] WHERE CODE=HR.TEVKIFATKODU),'00000000-0000-0000-0000-000000000000'),0,GERCEKTOPLAM+((GERCEKTOPLAM*HR.KDV)/100)-(ISNULL(CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,0)),0,0,GERCEKTOPLAM,GERCEKTOPLAM,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',GERCEKTOPLAM,'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',GERCEKTOPLAM,'" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',0,NULL,0,0,NULL,NULL,0,HR.TEVKIFATKODU,0,HR.TEVKIFATACIKLAMA,CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,0,0,0,0,0,HR.MIKTAR,HR.MIKTAR,(ISNULL(HR." + _tipi + ",0)*(1+CAST(HR.KDV AS FLOAT)/100))/ISNULL(NULLIF(HR.KUR,0),1),NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + donem + _tabloadi + "TBLPROFATHAREKET AS HR  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON BR.IND=HR.BIRIMEX  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO WHERE EVRAKNO='" + TanimRootClass.Succes[i].IND + "' AND (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS  NOT NULL";
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD6))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD6 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD6)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD7))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD7 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD7)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD8))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD8 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD8)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(dt.Rows[i]["OZELKOD9"]))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD9 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD9)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[OrderDetails] (OrderId,[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmax + "',ISNULL(SATIRNO,0) SATIRNO,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',LEFT(ISNULL(HR.MALINCINSI,''),200),'','',HR.MIKTAR AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId IN (SELECT Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(HR." + _tipi + ",0)/ISNULL(NULLIF(HR.KUR,0),1),ISNULL(HR." + _tipi + ",0),MIKTAR*ISNULL(HR." + _tipi + ",0),ISNULL(ISK1,0),ISNULL(ISK2,0),ISNULL(ISK3,0),ISNULL(ISK4,0),ISNULL(ISK5,0),ISNULL(ISK6,0),0,0,0,0,((ISNULL(HR." + _tipi + ",0)*HR.MIKTAR)-HR.GERCEKTOPLAM)-ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0),ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0) AS ALT1,GERCEKTOPLAM,ISNULL(HR.OIV,0),0,ISNULL(HR.OTV,0),0,GERCEKTOPLAM,ISNULL(HR.KDV,0),((GERCEKTOPLAM*HR.KDV)/100)-CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,ISNULL((SELECT Id  FROM [" + comboBox1.Text + "].[dbo].[ValueAddedTaxExemptionRates] WHERE CODE=HR.TEVKIFATKODU),'00000000-0000-0000-0000-000000000000'),0,GERCEKTOPLAM+((GERCEKTOPLAM*HR.KDV)/100)-(ISNULL(CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,0)),0,0,GERCEKTOPLAM,GERCEKTOPLAM,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',GERCEKTOPLAM,'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',GERCEKTOPLAM,'" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',0,NULL,0,0,NULL,NULL,0,LEFT(ISNULL(HR.TEVKIFATKODU,''),50),0,LEFT(ISNULL(HR.TEVKIFATACIKLAMA,''),50),CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,0,0,0,0,0,HR.MIKTAR,HR.MIKTAR,(ISNULL(HR." + _tipi + ",0)*(1+CAST(HR.KDV AS FLOAT)/100))/ISNULL(NULLIF(HR.KUR,0),1),NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + donem + _tabloadi + "TBLPROFATHAREKET AS HR  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON BR.IND=HR.BIRIMEX  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO WHERE EVRAKNO='" + TanimRootClass.Succes[i].IND + "' AND (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS  NOT NULL";
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                     SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + firma + donem + _tabloadi + "BASLIK SET FORZA=1 WHERE BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND  IND='" + TanimRootClass.Succes[i].IND + "'");
                                                     break;
 
                                                 case "60":
                                                 case "61":
-                                                    _ks = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Warehouses] WHERE  [Name]='" + TanimRootClass.Succes[i].DEPOKODU + "'");
+                                                    // _ks zaten _cacheWarehouses onbelleginden alindi
                                                     _belgekontrol = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox1.Text + "..Orders WHERE Status=1 and Number='" + TanimRootClass.Succes[i].BELGENO + "' AND CustomerId='" + __forzacariind + "' AND CONVERT(nvarchar(10),date,102)='" + Convert.ToDateTime(strStartDate).ToString("yyyy.MM.dd") + "'");
                                                     if (_belgekontrol != "0")
                                                     {
                                                         continue;
                                                     }
                                                     _kod = "INSERT INTO " + comboBox1.Text + "..Orders ([DocumentTypeId],[Number],[Date],[CustomerId],[CustomerAddressId],[CustomerName],[BranchId],[CashierId],[DocumentKindId],[UserId]  ,[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[SubDiscount1],[SubDiscount2],[SubDiscount3],[SubDiscount4],[SubTotal],[RowDiscountTotal],[SubDiscountTotal],[DiscountTotal],[MidTotal],[SpecialCommunicationTaxTotal],[ExciseTaxTotal],[ValueAddedTaxTotal],[ValueAddedTaxDiscount],[GrandTotal],[SpecialExpenseAmountTotal],[SpecialDiscountAmountTotal],[IsEWaybill],[EWaybillAlias],[EWaybillId],[EWaybillStatus],[EWaybillDescription],[IsEBill],[EBillAlias],[EBillId],[EBillStatus],[EBillDescription],[IsETrade],[ETradeId],[ETradeStatus],[ETradeDescription],[BusinessId],[EBillType],[DocumentDescription],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IntegrationStatusType],[EBillResponseId],[EBillResponse],[EBillResponseMessage],[EWaybillResponseId],[EWaybillResponse],[EWaybillResponseMessage],[ETradeResponseId],[ETradeResponse],[ETradeResponseMessage],[WarehouseTransactionId],[EBillScenario],[EArchiveDeliveryType],[IsLocked],[IsPrinted],[IsWriteToStock],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select '" + __forzabelgetipi + "','" + _number + "','" + strStartDate + "','" + __forzacariind + "',ISNULL((SELECT max(Id) from " + comboBox1.Text + "..CustomerAddresses where CustomerId='" + __forzacariind + "'),'00000000-0000-0000-0000-000000000000'),ISNULL((SELECT Name from " + comboBox1.Text + "..Customers where CustomerNumber='" + TanimRootClass.Succes[i].FIRMAKODU + "'),'00000000-0000-0000-0000-000000000000'),'" + __subeind + "','" + __kasaind + "','00000000-0000-0000-0000-000000000000','" + _forzakullaniciind + "','" + TanimRootClass.Succes[i].OZELKOD3 + "','" + TanimRootClass.Succes[i].OZELKOD4 + "','" + TanimRootClass.Succes[i].OZELKOD5 + "','" + TanimRootClass.Succes[i].OZELKOD6 + "','" + TanimRootClass.Succes[i].IND + "','" + TanimRootClass.Succes[i].ALT1ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT2ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT3ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT4ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ARATOPLAM.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].GT1.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].GT.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "',0,0,'" + TanimRootClass.Succes[i].TOPKDV.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KDVISK.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "',0,0,0,NULL,'00000000-0000-0000-0000-000000000000',1,'',0,'','00000000-0000-0000-0000-000000000000',1,'',0,'',1,'','" + __firmaind + "','',NULL,'" + __parabirimi + "','" + TanimRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',2,'00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',1,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000','','',NULL,0,1,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1";
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                     __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1 Id FROM " + comboBox1.Text + "..Orders Order By CreatedAt desc");
                                                     SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + comboBox1.Text + "..Orders SET  RowDiscountTotal='" + TanimRootClass.Succes[i].HISKONTO.ToString().Replace(",", ".") + "',DiscountTotal='" + TanimRootClass.Succes[i].GT.ToString().Replace(",", ".") + "',SubDiscountTotal='" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "',MidTotal='" + TanimRootClass.Succes[i].GT1.ToString().Replace(",", ".") + "' WHERE Id='" + __forzaindmax + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD6 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD6)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD7 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD7)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD8 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD8)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD9 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD9)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[OrderDetails] (OrderId,[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmax + "',ISNULL(SATIRNO,0) SATIRNO,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',HR.MALINCINSI,'','',HR.MIKTAR AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(HR." + _tipi + ",0)/ISNULL(NULLIF(HR.KUR,0),1),ISNULL(HR." + _tipi + ",0),MIKTAR*ISNULL(HR." + _tipi + ",0),ISNULL(ISK1,0),ISNULL(ISK2,0),ISNULL(ISK3,0),ISNULL(ISK4,0),ISNULL(ISK5,0),ISNULL(ISK6,0),0,0,0,0,((ISNULL(HR." + _tipi + ",0)*HR.MIKTAR)-HR.GERCEKTOPLAM)-ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0),ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0) AS ALT1,GERCEKTOPLAM,ISNULL(HR.OIV,0),0,ISNULL(HR.OTV,0),0,GERCEKTOPLAM,ISNULL(HR.KDV,0),((GERCEKTOPLAM*HR.KDV)/100)-CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,ISNULL((SELECT Id  FROM [" + comboBox1.Text + "].[dbo].[ValueAddedTaxExemptionRates] WHERE CODE=HR.TEVKIFATKODU),'00000000-0000-0000-0000-000000000000'),0,GERCEKTOPLAM+((GERCEKTOPLAM*HR.KDV)/100)-(ISNULL(CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,0)),0,0,GERCEKTOPLAM,GERCEKTOPLAM,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',GERCEKTOPLAM,'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',GERCEKTOPLAM,'" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',0,NULL,0,0,NULL,NULL,0,HR.TEVKIFATKODU,0,HR.TEVKIFATACIKLAMA,CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,0,0,0,0,0,HR.MIKTAR,HR.MIKTAR,(ISNULL(HR." + _tipi + ",0)*(1+CAST(HR.KDV AS FLOAT)/100))/ISNULL(NULLIF(HR.KUR,0),1),NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + donem + _tabloadi + "KALANSIPARIS AS HR  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON BR.IND=HR.BIRIMEX  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO WHERE EVRAKNO='" + TanimRootClass.Succes[i].IND + "' AND (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS  NOT NULL";
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD6))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD6 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD6)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD7))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD7 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD7)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD8))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD8 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD8)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(dt.Rows[i]["OZELKOD9"]))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD9 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD9)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[OrderDetails] (OrderId,[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount]     ,[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]   ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmax + "',ISNULL(SATIRNO,0) SATIRNO,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',LEFT(ISNULL(HR.MALINCINSI,''),200),'','',HR.MIKTAR AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId IN (SELECT Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(HR." + _tipi + ",0)/ISNULL(NULLIF(HR.KUR,0),1),ISNULL(HR." + _tipi + ",0),MIKTAR*ISNULL(HR." + _tipi + ",0),ISNULL(ISK1,0),ISNULL(ISK2,0),ISNULL(ISK3,0),ISNULL(ISK4,0),ISNULL(ISK5,0),ISNULL(ISK6,0),0,0,0,0,((ISNULL(HR." + _tipi + ",0)*HR.MIKTAR)-HR.GERCEKTOPLAM)-ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0),ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0) AS ALT1,GERCEKTOPLAM,ISNULL(HR.OIV,0),0,ISNULL(HR.OTV,0),0,GERCEKTOPLAM,ISNULL(HR.KDV,0),((GERCEKTOPLAM*HR.KDV)/100)-CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,ISNULL((SELECT Id  FROM [" + comboBox1.Text + "].[dbo].[ValueAddedTaxExemptionRates] WHERE CODE=HR.TEVKIFATKODU),'00000000-0000-0000-0000-000000000000'),0,GERCEKTOPLAM+((GERCEKTOPLAM*HR.KDV)/100)-(ISNULL(CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,0)),0,0,GERCEKTOPLAM,GERCEKTOPLAM,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',GERCEKTOPLAM,'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',GERCEKTOPLAM,'" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',0,NULL,0,0,NULL,NULL,0,LEFT(ISNULL(HR.TEVKIFATKODU,''),50),0,LEFT(ISNULL(HR.TEVKIFATACIKLAMA,''),50),CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,0,0,0,0,0,HR.MIKTAR,HR.MIKTAR,(ISNULL(HR." + _tipi + ",0)*(1+CAST(HR.KDV AS FLOAT)/100))/ISNULL(NULLIF(HR.KUR,0),1),NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + donem + _tabloadi + "KALANSIPARIS AS HR  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON BR.IND=HR.BIRIMEX  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO WHERE EVRAKNO='" + TanimRootClass.Succes[i].IND + "' AND (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS  NOT NULL";
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                     SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + firma + donem + _tabloadi + "BASLIK SET FORZA=1 WHERE BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND  IND='" + TanimRootClass.Succes[i].IND + "'");
                                                     break;
                                                 default:
 
 
-                                                    _ks = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Warehouses] WHERE  [Name]='" + TanimRootClass.Succes[i].DEPOKODU + "'");
+                                                    // _ks zaten _cacheWarehouses onbelleginden alindi
                                                     _belgekontrol = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox1.Text + "..Documents WHERE DocumentTypeId='" + __forzabelgetipi + "' AND  Status=1 and Number='" + TanimRootClass.Succes[i].BELGENO + "' AND CustomerId='" + __forzacariind + "' AND CONVERT(nvarchar(10),date,102)='" + Convert.ToDateTime(strStartDate).ToString("yyyy.MM.dd") + "'");
 
                                                     if (_belgekontrol != "0")
@@ -2914,7 +3154,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                     _kod = "INSERT INTO " + comboBox1.Text + "..Documents ([DocumentTypeId],[Number],[Date],[CustomerId],[CustomerAddressId],[CustomerName],[BranchId],[CashierId],[DocumentKindId],[UserId]  ,[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[SubDiscount1],[SubDiscount2],[SubDiscount3],[SubDiscount4],[SubTotal],[RowDiscountTotal],[SubDiscountTotal],[DiscountTotal],[MidTotal],[SpecialCommunicationTaxTotal],[ExciseTaxTotal],[ValueAddedTaxTotal],[ValueAddedTaxDiscount],[GrandTotal],[SpecialExpenseAmountTotal],[SpecialDiscountAmountTotal],[IsEWaybill],[EWaybillAlias],[EWaybillId],[EWaybillStatus],[EWaybillDescription],[IsEBill],[EBillAlias],[EBillId],[EBillStatus],[EBillDescription],[IsETrade],[ETradeId],[ETradeStatus],[ETradeDescription],[BusinessId],[EBillType],[DocumentDescription],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IntegrationStatusType],[EBillResponseId],[EBillResponse],[EBillResponseMessage],[EWaybillResponseId],[EWaybillResponse],[EWaybillResponseMessage],[ETradeResponseId],[ETradeResponse],[ETradeResponseMessage],[WarehouseTransactionId],[EBillScenario],[EArchiveDeliveryType],[IsLocked],[IsPrinted],[IsWriteToStock],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[AdditionalTaxTotal],[DeductedTotal],[IsOpen]) select '" + __forzabelgetipi + "','" + _number + "','" + strStartDate + "','" + __forzacariind + "',ISNULL((SELECT Id from " + comboBox1.Text + "..DocumentKinds where Name='" + TanimRootClass.Succes[i].OZELKOD5 + "'),'00000000-0000-0000-0000-000000000000'),NULL,'" + __subeind + "','" + __kasaind + "','00000000-0000-0000-0000-000000000000','" + _forzakullaniciind + "','" + TanimRootClass.Succes[i].OZELKOD3 + "','" + TanimRootClass.Succes[i].OZELKOD4 + "','" + TanimRootClass.Succes[i].OZELKOD5 + "','" + TanimRootClass.Succes[i].OZELKOD6 + "','" + TanimRootClass.Succes[i].IND + "','" + TanimRootClass.Succes[i].ALT1ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT2ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT3ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ALT4ISKORANI.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].ARATOPLAM.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].GT1.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].GT.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "',0,0,'" + TanimRootClass.Succes[i].TOPKDV.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KDVISK.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "',0,0,0,NULL,'00000000-0000-0000-0000-000000000000',1,'',0,'','00000000-0000-0000-0000-000000000000',1,'',0,'',1,'','" + __firmaind + "','',NULL,'" + __parabirimi + "','" + TanimRootClass.Succes[i].DTUTAR.ToString().Replace(",", ".") + "','" + TanimRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',2,'00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',0,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000',1,'Yanıtlanmadı','00000000-0000-0000-0000-000000000000','','',NULL,0,'" + TanimRootClass.Succes[i].STOKHAREKETEYAZ.ToString() + "','" + TanimRootClass.Succes[i].CARIHAREKETEYAZ.ToString() + "','" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,NULL,NULL";
 
 
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                     __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1 Id FROM " + comboBox1.Text + "..Documents Order By CreatedAt desc");
                                                     SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + comboBox1.Text + "..Documents SET  RowDiscountTotal='" + TanimRootClass.Succes[i].HISKONTO.ToString().Replace(",", ".") + "',DiscountTotal='" + TanimRootClass.Succes[i].GT.ToString().Replace(",", ".") + "',SubDiscountTotal='" + TanimRootClass.Succes[i].TOPLAMISKONTO.ToString().Replace(",", ".") + "',MidTotal='" + TanimRootClass.Succes[i].GT1.ToString().Replace(",", ".") + "' WHERE Id='" + __forzaindmax + "'");
@@ -2945,6 +3185,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                         case "31":
                                                         case "32":
                                                         case "33":
+                                                        case "35":
                                                         case "34":
                                                         case "93":
                                                         case "94":
@@ -2961,20 +3202,29 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                             break;
                                                     }
 
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD6 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD6)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD7 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD7)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD8 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD8)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD9 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD9)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
-                                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[DocumentDetails] ([VoucherId],[WaybillId],[BillId],[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount],[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]  ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[OrderTransactionId],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[WarehouseTransactionState],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ExciseTaxBase],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmaxstkcik + "','" + __forzaindmaxsatirs + "', '" + __forzaindmaxsatfat + "',ISNULL(SATIRNO,0) SATIRNO,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',HR.MALINCINSI,HR.ACIKLAMA,HR.STOKTIPI,HR.MIKTAR AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(HR." + _tipi + ",0)/ISNULL(NULLIF(HR.KUR,0),1),ISNULL(HR." + _tipi + ",0),MIKTAR*ISNULL(HR." + _tipi + ",0),ISNULL(ISK1,0),ISNULL(ISK2,0),ISNULL(ISK3,0),ISNULL(ISK4,0),ISNULL(ISK5,0),ISNULL(ISK6,0),0,0,0,0,((ISNULL(HR." + _tipi + ",0)*HR.MIKTAR)-HR.GERCEKTOPLAM)-ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0),ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0) AS ALT1,GERCEKTOPLAM,ISNULL(HR.OIV,0),0,ISNULL(HR.OTV,0),0,GERCEKTOPLAM,ISNULL(HR.KDV,0),((GERCEKTOPLAM*HR.KDV)/100)-CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,ISNULL((SELECT Id  FROM [" + comboBox1.Text + "].[dbo].[ValueAddedTaxExemptionRates] WHERE CODE=HR.TEVKIFATKODU),'00000000-0000-0000-0000-000000000000'),CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,GERCEKTOPLAM+((GERCEKTOPLAM*HR.KDV)/100)-(ISNULL(CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,0)),MASRAF,INDIRIM,GERCEKTOPLAM,GERCEKTOPLAM,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',GERCEKTOPLAM/ISNULL(NULLIF(HR.KUR,0),1),'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',GERCEKTOPLAM,HR.KUR,HR.KUR,0,NULL,0,0,NULL,NULL,0,HR.TEVKIFATKODU,0,HR.TEVKIFATACIKLAMA,CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,0,0,0,0,0,NULL,HR.MIKTAR,HR.MIKTAR,(ISNULL(HR." + _tipi + ",0)*(1+CAST(HR.KDV AS FLOAT)/100))/ISNULL(NULLIF(HR.KUR,0),1),NULL,NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + donem + _tabloadi + "HAREKET AS HR  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON BR.IND=HR.BIRIMEX  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO WHERE ISNULL(KUR,0)<>0 AND  EVRAKNO='" + TanimRootClass.Succes[i].IND + "' AND (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS  NOT NULL AND (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))) IS NOT NULL";
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD6))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD6 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD6)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD7))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD7 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD7)>0 AND  BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(TanimRootClass.Succes[i].OZELKOD8))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD8 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD8)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    if (!string.IsNullOrEmpty(Convert.ToString(dt.Rows[i]["OZELKOD9"]))) SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO " + comboBox1.Text + "..DocumentCategories (DocumentId,CategoryId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status) SELECT '" + _ks + "',(SELECT Top 1 Id FROM " + comboBox1.Text + "..Categories where Name=OZELKOD9 AND Type=3),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + "..TBLANLIKVIEW WHERE  LEN(OZELKOD9)>0 AND   BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND IND='" + TanimRootClass.Succes[i].IND + "'");
+                                                    _kod = "INSERT INTO   [" + comboBox1.Text + "].[dbo].[DocumentDetails] ([VoucherId],[WaybillId],[BillId],[RowNumber],[ProductType],[ProductId],[ParentId],[ProductName],[Description1],[Description2],[Quantity],[ProductUnitId],[PurchasePrice],[ValueAddedTaxFreePrice],[ValueAddedTaxFreeAmount],[Discount1],[Discount2],[Discount3],[Discount4],[Discount5],[Discount6],[Discount7],[Discount8],[Discount9],[Discount10],[DiscountAmountTotal],[SubDiscountTotalOnRow],[DiscountedAmount],[SpecialCommunicationTaxRate] ,[SpecialCommunicationTaxAmount],[ExciseTaxRate],[ExciseTaxAmount],[ValueAddedTaxBase],[ValueAddedTaxRate],[ValueAddedTaxAmount],[ValueAddedTaxExemptionRateId],[ValueAddedTaxDiscount],[RowAmount],[SpecialExpenseAmount],[SpecialDiscountAmount],[CostAmount],[UnitCost],[UnitCostCode],[ProjectId],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId]  ,[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[IsValueAddedTax],[ExemptionCode],[ApplyExemption],[NumberLine],[Maturity],[DeadLine],[IsWithholding],[WithholdingCode],[WithholdingRate],[WithholdingDescription],[WithholdingAmount],[GvsTopjRate],[KvsTopajRate],[ExchangeRegistrationRate],[RangeFundRate],[StampTaxRate],[OrderTransactionId],[QuantityMF],[QuantityGM],[PurchasePriceWithTax],[ExemptionInfo],[WarehouseTransactionState],[Cost],[CostWithVat],[CostCurrency],[CostCurrencyWithVat],[CostCurrencyRate],[CostCurrencyUnitId],[MergeId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ExciseTaxBase],WarehouseId,TargetWarehouseId)  SELECT '" + __forzaindmaxstkcik + "','" + __forzaindmaxsatirs + "', '" + __forzaindmaxsatfat + "',ISNULL(SATIRNO,0) SATIRNO,0,(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),'00000000-0000-0000-0000-000000000000',LEFT(ISNULL(HR.MALINCINSI,''),200),LEFT(ISNULL(HR.ACIKLAMA,''),200),HR.STOKTIPI,HR.MIKTAR AS ENVATER,(SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId IN (SELECT Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))),ISNULL(HR." + _tipi + ",0)/ISNULL(NULLIF(HR.KUR,0),1),ISNULL(HR." + _tipi + ",0),MIKTAR*ISNULL(HR." + _tipi + ",0),ISNULL(ISK1,0),ISNULL(ISK2,0),ISNULL(ISK3,0),ISNULL(ISK4,0),ISNULL(ISK5,0),ISNULL(ISK6,0),0,0,0,0,((ISNULL(HR." + _tipi + ",0)*HR.MIKTAR)-HR.GERCEKTOPLAM)-ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0),ISNULL((SELECT SUM(ALT1+ALT2+ALT3+ALT4) FROM " + firma + donem + _tabloadi + "BASLIK WHERE IND=EVRAKNO),0) AS ALT1,GERCEKTOPLAM,ISNULL(HR.OIV,0),0,ISNULL(HR.OTV,0),0,GERCEKTOPLAM,ISNULL(HR.KDV,0),((GERCEKTOPLAM*HR.KDV)/100)-CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,ISNULL((SELECT Id  FROM [" + comboBox1.Text + "].[dbo].[ValueAddedTaxExemptionRates] WHERE CODE=HR.TEVKIFATKODU),'00000000-0000-0000-0000-000000000000'),CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,GERCEKTOPLAM+((GERCEKTOPLAM*HR.KDV)/100)-(ISNULL(CASE WHEN TEVKIFATTUTAR>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END,0)),ISNULL(MASRAF,0),ISNULL(INDIRIM,0),GERCEKTOPLAM,GERCEKTOPLAM,NULL,'00000000-0000-0000-0000-000000000000','" + __parabirimi + "',GERCEKTOPLAM/ISNULL(NULLIF(HR.KUR,0),1),'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB',GERCEKTOPLAM,HR.KUR,HR.KUR,0,NULL,0,0,NULL,NULL,0,LEFT(ISNULL(HR.TEVKIFATKODU,''),50),0,LEFT(ISNULL(HR.TEVKIFATACIKLAMA,''),50),CASE WHEN ISNULL(TEVKIFATTUTAR,0)>0 THEN TEVKIFATTUTAR ELSE ISNULL((KDVTUTAR*HR.TEVKIFATORAN)/100,0) END ,0,0,0,0,0,NULL,HR.MIKTAR,HR.MIKTAR,(ISNULL(HR." + _tipi + ",0)*(1+CAST(HR.KDV AS FLOAT)/100))/ISNULL(NULLIF(HR.KUR,0),1),NULL,NULL,0,0,0,0,0,NULL,null,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,NULL,'" + _ks + "','" + _ks + "' FROM " + comboBox2.Text + ".." + firma + donem + _tabloadi + "HAREKET AS HR  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON BR.IND=HR.BIRIMEX  LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO WHERE ISNULL(KUR,0)<>0 AND  EVRAKNO='" + TanimRootClass.Succes[i].IND + "' AND (SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) IS  NOT NULL AND (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId IN (SELECT Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))) IS NOT NULL";
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
+                                                    // Atomik butunluk korumasi: Detay satiri yazilmadiysa yarim belge basligini geri al (Rollback) ve FORZA=1 isaretleme
+                                                    string _detKontrol = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox1.Text + "..DocumentDetails WHERE BillId='" + __forzaindmax + "' OR WaybillId='" + __forzaindmax + "' OR VoucherId='" + __forzaindmax + "'");
+                                                    if (_detKontrol == "0")
+                                                    {
+                                                        SqlIslemleri.InsertUpdateDeleteYap("DELETE FROM " + comboBox1.Text + "..DocumentCategories WHERE DocumentId='" + __forzaindmax + "'");
+                                                        SqlIslemleri.InsertUpdateDeleteYap("DELETE FROM " + comboBox1.Text + "..Documents WHERE Id='" + __forzaindmax + "'");
+                                                        WriteLog("ROLLBACK (Detaysiz yarim belge silindi): " + _number, "AktarilmayanBelgeler");
+                                                        continue;
+                                                    }
 
                                                     /*_kod = "update  " + comboBox1.Text + "..DocumentDetails  set ValueAddedTaxDiscount='"+TanimRootClass.Succes[i].IND.ToString().Replace(",",".TanimRootClass.Succes[i].IND")+"'  where VoucherId='" + __forzaindmax + "' AND ISNULL(ValueAddedTaxDiscount,0)=0";
                                                         SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                      */
 
 
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    // BelgelerLog disk I/O optimizasyonu
 
 
 
@@ -2989,8 +3239,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                         case "45":
                                                         case "46":
 
-                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,ProductUnitId,1,hr.Quantity,'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.BillId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.BillId='" + __forzaindmaxsatfat + "'";
-                                                            WriteLog(_kod, "BelgelerLog");
+                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,hr.ProductUnitId,ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),hr.Quantity*ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.BillId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.BillId='" + __forzaindmaxsatfat + "'";
+                                                            // BelgelerLog disk I/O optimizasyonu
                                                             SqlIslemleri.InsertUpdateDeleteYap(_kod);
 
                                                             break;
@@ -3000,13 +3250,14 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                         case "28":
                                                         case "29":
 
-                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,ProductUnitId,1,hr.Quantity,'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.WaybillId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.WaybillId='" + __forzaindmaxsatirs + "'";
-                                                            WriteLog(_kod, "BelgelerLog");
+                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,hr.ProductUnitId,ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),hr.Quantity*ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.WaybillId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.WaybillId='" + __forzaindmaxsatirs + "'";
+                                                            // BelgelerLog disk I/O optimizasyonu
                                                             SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                             break;
                                                         case "31":
                                                         case "32":
                                                         case "33":
+                                                        case "35":
                                                         case "34":
                                                         case "93":
                                                         case "94":
@@ -3014,14 +3265,14 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                         case "96":
                                                         case "97":
                                                             __forzaindmax = __forzaindmaxstkcik;
-                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,ProductUnitId,1,hr.Quantity,'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.VoucherId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.VoucherId='" + __forzaindmaxstkcik + "'";
-                                                            WriteLog(_kod, "BelgelerLog");
+                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,hr.ProductUnitId,ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),hr.Quantity*ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.VoucherId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.VoucherId='" + __forzaindmaxstkcik + "'";
+                                                            // BelgelerLog disk I/O optimizasyonu
                                                             SqlIslemleri.InsertUpdateDeleteYap(_kod);
                                                             break;
                                                         default:
                                                             __forzaindmax = __forzaindmaxsatfat;
-                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,ProductUnitId,1,hr.Quantity,'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.BillId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.BillId='" + __forzaindmaxsatfat + "'";
-                                                            WriteLog(_kod, "BelgelerLog");
+                                                            _kod = "INSERT INTO " + comboBox1.Text + "..Inventories ([ProductId],[ProcessQuantity],[ProcessUnitId],[Factor],[InventoryQuantity],[IsInput],[WarehouseId],[Date],[MainUnitId],[DocumentId],[DocumentDetailId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[ProductUnitId],[Remainder],[Price]) SELECT hr.ProductId,hr.Quantity,hr.ProductUnitId,ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),hr.Quantity*ISNULL((SELECT TOP 1 Factor FROM " + comboBox1.Text + "..ProductUnits WHERE Id=hr.ProductUnitId),1),'" + __forzabelgetipiinput + "', '" + _ks + "',hr.CreatedAt,(select UnitId from " + comboBox1.Text + ".. ProductUnits where Id=hr.ProductUnitId),hr.BillId,hr.Id,hr.CreatedUserId,hr.CreatedAt,hr.UpdatedUserId,hr.UpdatedAt,hr.Status,hr.ProductUnitId,hr.Quantity,hr.PurchasePrice FROM " + comboBox1.Text + ".. DocumentDetails as hr WHERE hr.BillId='" + __forzaindmaxsatfat + "'";
+                                                            // BelgelerLog disk I/O optimizasyonu
                                                             SqlIslemleri.InsertUpdateDeleteYap(_kod);
 
 
@@ -3034,7 +3285,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
                                                     /*_kod = "INSERT INTO " + comboBox1.Text + ".[dbo].[UnitCostByDates] ([Date],[BusinessId],[WarehouseId],[ProductId],[Price],[BranchId],[UnitId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT Date,'" + __firmaind + "',WarehouseId,ProductId,Price,'" + __subeind + "',ProcessUnitId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status FROM " + comboBox1.Text + "..Inventories as hr WHERE DocumentId='" + __forzaindmax + "' and  hr.Id=(SELECT top 1 Id  from  " + comboBox1.Text + ".[dbo].Inventories  order by CreatedAt desc)";*/
                                                     _kod = "INSERT INTO " + comboBox1.Text + ".[dbo].[UnitCostByDates] ([Date],[BusinessId],[WarehouseId],[ProductId],[Price],[BranchId],[UnitId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT Date,'" + __firmaind + "',WarehouseId,ProductId,Price,'" + __subeind + "',ProcessUnitId,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status FROM " + comboBox1.Text + "..Inventories as hr WHERE DocumentId='" + __forzaindmax + "'";
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
 
 
@@ -3064,7 +3315,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
 
                                                     _kod = "UPDATE " + firma + donem + _tabloadi + "BASLIK SET FORZA=1 WHERE BELGETIPI='" + TanimRootClass.Succes[i].BELGETIPI + "' AND  IND='" + TanimRootClass.Succes[i].IND + "'";
-                                                    WriteLog(_kod, "BelgelerLog");
+                                                    // BelgelerLog disk I/O optimizasyonu
                                                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
 
                                                     break;
@@ -3115,6 +3366,15 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
             try
             {
+                if (rbAktarimServis != null && rbAktarimServis.Checked)
+                {
+                    string bankaSql = "SELECT KOD, ISNULL(ADI,KOD) AS ADI, ISNULL(IBAN,'') AS IBAN, ISNULL(HESAPNO,'') AS HESAPNO, ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLBANKALAR WHERE " + __BankaKart + "";
+                    DataTable bankaTablo = SqlIslemleri.VerileriTabloyaDoldur(bankaSql);
+                    ApiAktarimSonuc bankaSonuc = ApiAktarimciOlustur().BankaAktar(bankaTablo);
+                    ApiAdimSonucu("Bankalar", "Banka", bankaSonuc);
+                    return;
+                }
+
                 string _sqlkodu = "SELECT KOD AS KOD,ADI AS DEPOADI,ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLBANKALAR WHERE " + __BankaKart + "";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
                 TirnakKacir(dt);
@@ -3124,48 +3384,6 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 TrendyolProduct.TanimClass.TanimRoot TanimRootClass = JsonConvert.DeserializeObject<TrendyolProduct.TanimClass.TanimRoot>(jsonString);
                 /*WriteLog(jsonString, "BankalarLog");*/
                 progressBar1.Maximum = TanimRootClass.Succes.Count();
-                if (rbAktarimServis != null && rbAktarimServis.Checked)
-                {
-                    int basarili = 0;
-                    int hatali = 0;
-                    for (int j = 0; j < TanimRootClass.Succes.Count(); j++)
-                    {
-                        progressBar1.Value = j;
-                        string bKodu = TanimRootClass.Succes[j].KOD;
-                        string bAdi = TanimRootClass.Succes[j].DEPOADI;
-
-                        var apiRes = ForzaApiClient.Instance.AddBank(bAdi ?? bKodu);
-                        if (apiRes.Success)
-                        {
-                            basarili++;
-                            LogEkle(string.Format("  ✅ [API] Banka aktarıldı: {0}", bAdi ?? bKodu), Color.FromArgb(22, 101, 52));
-                            WriteLog(string.Format("API Banka: {0} ({1} ms)", bKodu, apiRes.ElapsedMilliseconds), "BankalarLog");
-                        }
-                        else
-                        {
-                            hatali++;
-                            LogEkle(string.Format("  ⚠️ [API] Banka aktarım hatası: {0} (HTTP {1}) - {2}", bKodu, apiRes.StatusCode, apiRes.ErrorMessage ?? apiRes.ResponseBody), Color.FromArgb(185, 28, 28));
-                        }
-                    }
-
-                    if (hatali > 0 && basarili == 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Bankalar"))
-                            _hataliAdimlar.Add("Bankalar");
-                        LogEkle(string.Format("⛔ [API] Banka aktarımı başarısız! {0} adet banka aktarılamadı.", hatali), Color.FromArgb(220, 38, 38), true);
-                    }
-                    else if (hatali > 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Bankalar"))
-                            _hataliAdimlar.Add("Bankalar");
-                        LogEkle(string.Format("⚠️ [API] Banka aktarımı kısmi tamamlandı: {0} başarılı, {1} hatalı.", basarili, hatali), Color.FromArgb(234, 88, 12), true);
-                    }
-                    else
-                    {
-                        LogEkle(string.Format("🎉 [API] Tüm bankalar başarıyla aktarıldı ({0} adet).", basarili), Color.FromArgb(22, 101, 52), true);
-                    }
-                    return;
-                }
 
                 for (int i = 0; i < TanimRootClass.Succes.Count(); i++)
                 {
@@ -3212,8 +3430,16 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
             try
             {
-
-
+                if (rbAktarimServis != null && rbAktarimServis.Checked)
+                {
+                    string cariSql = "SELECT CAR.FIRMAKODU, CAR.FIRMAADI, ISNULL(CAR.UNVAN,'') AS UNVAN, ISNULL(CAR.VERGINO,'') AS VERGINO, ISNULL((SELECT TOP 1 TCKIMLIKNO FROM " + comboBox2.Text + ".." + firma + "TBLKREMUSCUZDAN WHERE MUSTERINO=CAR.IND),'') AS TCKN, ISNULL(CAR.VERGIDAIRESI,'') AS VERGIDAIRESI, LEFT(ISNULL(CAR.EMAIL,''),50) AS EMAIL, ISNULL(CAR.TELEFON1,'') AS TELEFON1, ISNULL(CAR.TELEFON2,'') AS TELEFON2, ISNULL(CAR.TELEFON3,'') AS TELEFON3, ISNULL(CAR.ADI,'') AS ADI, ISNULL(CAR.SOYADI,'') AS SOYADI, ISNULL(CAR.ISLETMETURU,0) AS ISLETMETURU, ISNULL(CAR.FIRMATIPI,0) AS FIRMATIPI, ISNULL(CAR.EFATURASENARYO,'') AS EFATURASENARYO, ISNULL(CAR.STATUS,1) AS STATUS, ISNULL(CAST(CAR.ADRESPOSTA AS NVARCHAR(500)),'') AS ADRESPOSTA, ISNULL(CAST(CAR.ADRESFATURA AS NVARCHAR(500)),'') AS ADRESFATURA, ISNULL(CAST(CAR.ADRESSEVK AS NVARCHAR(500)),'') AS ADRESSEVK, ISNULL(CAR.ALIAS,'') AS ALIAS, ISNULL(CAR.EIRSALIYEALIAS,'') AS EIRSALIYEALIAS, ISNULL(CAR.SEHIR,'') AS SEHIR, ISNULL(CAR.IL,'') AS IL, ISNULL(CAR.POSTAKODU,'') AS POSTAKODU, ISNULL(CAR.KOD1,'') AS KOD1, ISNULL(CAR.KOD2,'') AS KOD2, ISNULL(CAR.KOD3,'') AS KOD3, ISNULL(CAR.KOD4,'') AS KOD4, ISNULL(CAR.KOD5,'') AS KOD5, ISNULL(CAR.KOD6,'') AS KOD6, ISNULL(CAR.KOD7,'') AS KOD7 FROM " + comboBox2.Text + ".." + firma + "TBLCARI AS CAR WHERE (" + __CariKart + ") AND LEN(CAR.FIRMAKODU)>0";
+                    DataTable cariTablo = CalistirApiGorevi(() => SqlIslemleri.VerileriTabloyaDoldur(cariSql));
+                    bool firmaBazliCari = (this.checkBox1 != null && this.checkBox1.Checked);
+                    ForzaApiAktarim cariAktarimci = ApiAktarimciOlustur();
+                    ApiAktarimSonuc cariSonuc = CalistirApiGorevi(() => cariAktarimci.CariAktar(cariTablo, firmaBazliCari));
+                    ApiAdimSonucu((genel == "1") ? "Cariler Genel" : "Cariler", "Cari", cariSonuc);
+                    return;
+                }
 
                 string _sqlkodu = "SELECT FIRMAKODU AS KOD,FIRMAADI AS DEPOADI,ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLCARI WHERE " + __CariKart + "";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
@@ -3224,51 +3450,6 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 TrendyolProduct.TanimClass.TanimRoot TanimRootClass = JsonConvert.DeserializeObject<TrendyolProduct.TanimClass.TanimRoot>(jsonString);
                 /*WriteLog(jsonString, "CarilerLog");*/
                 progressBar1.Maximum = TanimRootClass.Succes.Count();
-
-                if (rbAktarimServis != null && rbAktarimServis.Checked)
-                {
-                    int basarili = 0;
-                    int hatali = 0;
-                    for (int i = 0; i < TanimRootClass.Succes.Count(); i++)
-                    {
-                        progressBar1.Value = i;
-                        string cariKodu = TanimRootClass.Succes[i].KOD;
-                        string cariAdi = TanimRootClass.Succes[i].DEPOADI;
-
-                        var apiRes = ForzaApiClient.Instance.AddCustomer(cariAdi ?? cariKodu, cariKodu);
-                        if (apiRes.Success)
-                        {
-                            basarili++;
-                            LogEkle(string.Format("  ✅ [API] Cari aktarıldı: {0} - {1}", cariKodu, cariAdi), Color.FromArgb(22, 101, 52));
-                            WriteLog(string.Format("API Cari: {0} ({1} ms)", cariKodu, apiRes.ElapsedMilliseconds), "CarilerLog");
-                        }
-                        else
-                        {
-                            hatali++;
-                            LogEkle(string.Format("  ⚠️ [API] Cari aktarım hatası: {0} (HTTP {1}) - {2}", cariKodu, apiRes.StatusCode, apiRes.ErrorMessage ?? apiRes.ResponseBody), Color.FromArgb(185, 28, 28));
-                            WriteLog(string.Format("API Cari Hata: {0} - {1}", cariKodu, apiRes.ResponseBody), "CarilerLog");
-                        }
-                    }
-
-                    string stepName = (genel == "1") ? "Cariler Genel" : "Cariler";
-                    if (hatali > 0 && basarili == 0)
-                    {
-                        if (!_hataliAdimlar.Contains(stepName))
-                            _hataliAdimlar.Add(stepName);
-                        LogEkle(string.Format("⛔ [API] Cari aktarımı başarısız! {0} adet cari aktarılamadı.", hatali), Color.FromArgb(220, 38, 38), true);
-                    }
-                    else if (hatali > 0)
-                    {
-                        if (!_hataliAdimlar.Contains(stepName))
-                            _hataliAdimlar.Add(stepName);
-                        LogEkle(string.Format("⚠️ [API] Cari aktarımı kısmi tamamlandı: {0} başarılı, {1} hatalı.", basarili, hatali), Color.FromArgb(234, 88, 12), true);
-                    }
-                    else
-                    {
-                        LogEkle(string.Format("🎉 [API] Tüm cariler başarıyla aktarıldı ({0} adet).", basarili), Color.FromArgb(22, 101, 52), true);
-                    }
-                    return;
-                }
 
                 for (int i = 1; i < 8; i++)
                 {
@@ -3474,57 +3655,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             {
                 if (rbAktarimServis != null && rbAktarimServis.Checked)
                 {
-                    string _sqlkoduServis = "SELECT REPLACE(ST.STOKKODU,CHAR(39),'') AS KOD,MALINCINSI AS DEPOADI,ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND WHERE BR.IND IS NOT NULL";
-                    DataTable dtServis = SqlIslemleri.VerileriTabloyaDoldur(_sqlkoduServis);
-                    string jsonStringServis = JsonConvert.SerializeObject(dtServis);
-                    jsonStringServis = "{" + (char)34 + "Succes" + (char)34 + ":" + jsonStringServis + "}";
-                    TrendyolProduct.TanimClass.TanimRoot tanimServis = JsonConvert.DeserializeObject<TrendyolProduct.TanimClass.TanimRoot>(jsonStringServis);
-                    WriteLog(jsonStringServis, "StoklarLog");
-                    progressBar1.Maximum = tanimServis.Succes.Count();
-
-                    string defaultBranchId = ForzaApiClient.Instance.GetDefaultBranchId();
-                    LogEkle(string.Format("  ℹ️ [API] Hedef Şube: {0} ({1})", ForzaApiClient.Instance.CurrentBranchName ?? "Varsayılan Şube", defaultBranchId ?? "Belirtilmedi"), Color.FromArgb(79, 70, 229));
-
-                    int basarili = 0;
-                    int hatali = 0;
-                    for (int i = 0; i < tanimServis.Succes.Count(); i++)
-                    {
-                        progressBar1.Value = i;
-                        string stokKodu = tanimServis.Succes[i].KOD;
-                        string stokAdi = tanimServis.Succes[i].DEPOADI;
-
-                        var apiRes = ForzaApiClient.Instance.AddProduct(stokKodu, stokAdi ?? stokKodu, stokAdi, 1, 20.0, defaultBranchId);
-                        if (apiRes.Success)
-                        {
-                            basarili++;
-                            LogEkle(string.Format("  ✅ [API] Stok aktarıldı & şubeye bağlandı: {0} - {1}", stokKodu, stokAdi), Color.FromArgb(22, 101, 52));
-                            WriteLog(string.Format("API Stok: {0} ({1} ms)", stokKodu, apiRes.ElapsedMilliseconds), "StoklarLog");
-                        }
-                        else
-                        {
-                            hatali++;
-                            LogEkle(string.Format("  ⚠️ [API] Stok aktarım hatası: {0} (HTTP {1}) - {2}", stokKodu, apiRes.StatusCode, apiRes.ErrorMessage ?? apiRes.ResponseBody), Color.FromArgb(185, 28, 28));
-                            WriteLog(string.Format("API Stok Hata: {0} - {1}", stokKodu, apiRes.ResponseBody), "StoklarLog");
-                        }
-                    }
-
-                    if (hatali > 0 && basarili == 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Stoklar"))
-                            _hataliAdimlar.Add("Stoklar");
-                        LogEkle(string.Format("⛔ [API] Stok aktarımı başarısız! {0} adet stok aktarılamadı.", hatali), Color.FromArgb(220, 38, 38), true);
-                    }
-                    else if (hatali > 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Stoklar"))
-                            _hataliAdimlar.Add("Stoklar");
-                        LogEkle(string.Format("⚠️ [API] Stok aktarımı kısmi tamamlandı: {0} başarılı, {1} hatalı.", basarili, hatali), Color.FromArgb(234, 88, 12), true);
-                    }
-                    else
-                    {
-                        LogEkle(string.Format("🎉 [API] Tüm stoklar başarıyla aktarıldı & şubeye bağlandı ({0} adet).", basarili), Color.FromArgb(22, 101, 52), true);
-                    }
-
+                    ApiStokAktar(firma, "Stoklar");
                     return;
                 }
 
@@ -3658,170 +3789,115 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
                 contest.Open();
 
-                _kod = "INSERT INTO " + comboBox1.Text + "..Products ([ParentId],[Code],[Name],[ShortName],[TypeNo],[IsInventoryTrack],[KindNo],[SecretInfo],[ValueAddedTaxRate],[ValueAddedTaxRateForWholesale],[SpecialCommunicationTaxRate],[ExciseTaxRate],[IsExciseTaxProportional],[PurchaseValueAddedTaxRate],[OriginId],[ExceptionCode],[Gtip],[UblTr],[ExportRegistered],[PrivateBasis],[Withdrawal],[Cparew],[BuyerProductCode],[ProducerProductCode],[FunctionNo],[ECommerce],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[IntegrationType]) select NULL,REPLACE(ST.STOKKODU,CHAR(39),''),ST.MALINCINSI,ST.MALINCINSI,CASE WHEN STOKTIPI=0 THEN 1 WHEN STOKTIPI=3 THEN 0 WHEN STOKTIPI=18 THEN 2 WHEN STOKTIPI=21 THEN 3WHEN STOKTIPI=19 THEN 4 ELSE 1 END,1,NULL,NULL,ISNULL(BR.KDV,0),ISNULL(BR.KDV,0),0,0,1,ISNULL(ST.ALISKDVORANI,0),'74A45147-C6D7-4F71-A166-9459C6707BE7',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,CASE WHEN STOKTIPI=100 THEN 1 WHEN STOKTIPI=29 THEN 2 WHEN STOKTIPI=35 THEN 3 ELSE 0 END ,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),CASE WHEN ISNULL(ST.STATUS,1)=1 THEN 1 ELSE 0 END  AS STATUS,NULL from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND WHERE " + __StokKart + " AND REPLACE(ST.STOKKODU,CHAR(39),'') NOT IN (SELECT Code FROM " + comboBox1.Text + "..Products )";
+                _kod = "INSERT INTO " + comboBox1.Text + "..Products ([ParentId],[Code],[Name],[ShortName],[TypeNo],[IsInventoryTrack],[KindNo],[SecretInfo],[ValueAddedTaxRate],[ValueAddedTaxRateForWholesale],[SpecialCommunicationTaxRate],[ExciseTaxRate],[IsExciseTaxProportional],[PurchaseValueAddedTaxRate],[OriginId],[ExceptionCode],[Gtip],[UblTr],[ExportRegistered],[PrivateBasis],[Withdrawal],[Cparew],[BuyerProductCode],[ProducerProductCode],[FunctionNo],[ECommerce],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[IntegrationType]) select NULL,REPLACE(ST.STOKKODU,CHAR(39),''),ST.MALINCINSI,ST.MALINCINSI,CASE WHEN STOKTIPI=0 THEN 1 WHEN STOKTIPI=3 THEN 0 WHEN STOKTIPI=18 THEN 2 WHEN STOKTIPI=21 THEN 3WHEN STOKTIPI=19 THEN 4 ELSE 1 END,1,NULL,NULL,ISNULL(BR.KDV,0),ISNULL(BR.KDV,0),0,0,1,ISNULL(ST.ALISKDVORANI,0),'74A45147-C6D7-4F71-A166-9459C6707BE7',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,CASE WHEN STOKTIPI=100 THEN 1 WHEN STOKTIPI=29 THEN 2 WHEN STOKTIPI=35 THEN 3 ELSE 0 END ,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),CASE WHEN ISNULL(ST.STATUS,1)=1 THEN 1 ELSE 0 END  AS STATUS,NULL from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND WHERE ST.IND IN (SELECT MIN(IND) FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR GROUP BY REPLACE(STOKKODU,CHAR(39),'')) AND " + __StokKart + " AND REPLACE(ST.STOKKODU,CHAR(39),'') NOT IN (SELECT Code FROM " + comboBox1.Text + "..Products )";
                 WriteLog(_kod, "StoklarLog");
                 da = new SqlDataAdapter(_kod, contest);
                 da.SelectCommand.CommandTimeout = 90000;
                 da.SelectCommand.ExecuteNonQuery();
 
-                _kod = "";
-                /*_kod = _kod + " INSERT INTO " + comboBox1.Text + "..ProductUnits ([ProductId],[UnitId],[Factor],[Description],[IsMainUnit],[IsDefault],[Width],[Length],[Height],[NetWeight],[GrossWeight],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')),(SELECT TOP 1 Br1.Id from " + comboBox1.Text + "..Units as Br1 where Br1.Name=BR.BIRIMADI) AS UntIdiy,BR.CARPAN,BR.ACIKLAMA2,ISNULL(BR.VARSAYILAN,0),ISNULL(BR.ANABIRIM,0),BR.EN,BR.BOY,BR.YUKSEKLIK,BR.ALAN,BR.AGIRLIK,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),ISNULL(BR.BIRIMSTATUS,1) AS ST FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO WHERE BR.IND>0";*/
-                _kod = _kod + " INSERT INTO " + comboBox1.Text + "..ProductUnits ([ProductId],[UnitId],[Factor],[Description],[IsMainUnit],[IsDefault],[Width],[Length],[Height],[NetWeight],[GrossWeight],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status])  SELECT T.* FROM ( SELECT (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')) AS ProductId, (SELECT TOP 1 Br1.Id from " + comboBox1.Text + "..Units as Br1 where Br1.Name=ISNULL(BR.BIRIMADI,'ADET')) AS UntIdiy, BR.CARPAN,BR.ACIKLAMA2,ISNULL(BR.VARSAYILAN,0) AS VARSAYILAN,ISNULL(BR.ANABIRIM,0) AS ANABIRIM,BR.EN,BR.BOY,BR.YUKSEKLIK,BR.ALAN,BR.AGIRLIK,'163670c3-5604-41d7-25ee-08d9d1b8c1f0' as U1,GETDATE() as t2,'163670c3-5604-41d7-25ee-08d9d1b8c1f0' as t3,GETDATE() as t4,ISNULL(BR.BIRIMSTATUS,1) AS ST FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO WHERE BR.IND>0 ) AS T LEFT JOIN " + comboBox1.Text + "..ProductUnits AS Pro ON Pro.ProductId=T.ProductId AND Pro.UnitId=T.UntIdiy WHERE Pro.Id  IS NULL ";
+                string _unitsSub = "(SELECT Name, CAST(MAX(CAST(Id AS NVARCHAR(36))) AS UNIQUEIDENTIFIER) AS Id FROM " + comboBox1.Text + "..Units GROUP BY Name)";
+                string _prodUnitsSub = "(SELECT ProductId, UnitId, CAST(MAX(CAST(Id AS NVARCHAR(36))) AS UNIQUEIDENTIFIER) AS Id FROM " + comboBox1.Text + "..ProductUnits GROUP BY ProductId, UnitId)";
+
+                _kod = "INSERT INTO " + comboBox1.Text + "..ProductUnits ([ProductId],[UnitId],[Factor],[Description],[IsMainUnit],[IsDefault],[Width],[Length],[Height],[NetWeight],[GrossWeight],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                       "SELECT P.Id, U.Id, BR.CARPAN, BR.ACIKLAMA2, ISNULL(BR.VARSAYILAN,0), ISNULL(BR.ANABIRIM,0), BR.EN, BR.BOY, BR.YUKSEKLIK, BR.ALAN, BR.AGIRLIK, '163670c3-5604-41d7-25ee-08d9d1b8c1f0', GETDATE(), '163670c3-5604-41d7-25ee-08d9d1b8c1f0', GETDATE(), ISNULL(BR.BIRIMSTATUS,1) " +
+                       "FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST " +
+                       "INNER JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO " +
+                       "INNER JOIN " + comboBox1.Text + "..Products AS P ON P.Code=REPLACE(ST.STOKKODU,CHAR(39),'') " +
+                       "INNER JOIN " + _unitsSub + " AS U ON U.Name=ISNULL(BR.BIRIMADI,'ADET') " +
+                       "LEFT JOIN " + comboBox1.Text + "..ProductUnits AS Pro ON Pro.ProductId=P.Id AND Pro.UnitId=U.Id " +
+                       "WHERE BR.IND>0 AND Pro.Id IS NULL";
                 da = new SqlDataAdapter(_kod, contest);
                 da.SelectCommand.CommandTimeout = 90000;
                 da.SelectCommand.ExecuteNonQuery();
 
-
-                _kod = "";
-                _kod = _kod + " INSERT INTO " + comboBox1.Text + "..Barcodes ([ProductId],[ProductUnitId],[BarcodeText],[Type],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select  (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), BR.BARCODE,CASE WHEN BARCODESTD=1 THEN 'EAN13' WHEN BARCODESTD=2 THEN 'EANA8' ELSE 'CODE39' END, '" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO where  REPLACE(BR.BARCODE,CHAR(39),'') NOT IN (SELECT BarcodeText FROM " + comboBox1.Text + "..Barcodes ) and  LEN(BR.BARCODE)>0 AND BR.BARCODE IN (SELECT BARCODE FROM (SELECT * FROM (SELECT BARCODE,BIRIMADI,COUNT(*) AS KS FROM " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX GROUP BY BARCODE,BIRIMADI) AS T WHERE T.KS=1) AS P) ";
+                _kod = "INSERT INTO " + comboBox1.Text + "..Barcodes ([ProductId],[ProductUnitId],[BarcodeText],[Type],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                       "SELECT P.Id, PU.Id, BR.BARCODE, CASE WHEN BR.BARCODESTD=1 THEN 'EAN13' WHEN BR.BARCODESTD=2 THEN 'EANA8' ELSE 'CODE39' END, '" + _forzakullaniciind + "', GETDATE(), '" + _forzakullaniciind + "', GETDATE(), 1 " +
+                       "FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST " +
+                       "INNER JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO " +
+                       "INNER JOIN " + comboBox1.Text + "..Products AS P ON P.Code=REPLACE(ST.STOKKODU,CHAR(39),'') " +
+                       "INNER JOIN " + _unitsSub + " AS U ON U.Name=ISNULL(BR.BIRIMADI,'ADET') " +
+                       "INNER JOIN " + _prodUnitsSub + " AS PU ON PU.ProductId=P.Id AND PU.UnitId=U.Id " +
+                       "LEFT JOIN " + comboBox1.Text + "..Barcodes AS BC ON BC.BarcodeText=BR.BARCODE " +
+                       "WHERE BC.Id IS NULL AND LEN(ISNULL(BR.BARCODE,''))>0 AND BR.IND IN (SELECT MIN(IND) FROM " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX WHERE LEN(ISNULL(BARCODE,''))>0 GROUP BY BARCODE)";
                 da = new SqlDataAdapter(_kod, contest);
                 da.SelectCommand.CommandTimeout = 9000000;
                 da.SelectCommand.ExecuteNonQuery();
 
-                SqlIslemleri.InsertUpdateDeleteYap("DELETE  " + comboBox1.Text + "..ProductPrices");
-                SqlIslemleri.InsertUpdateDeleteYap("DELETE  " + comboBox1.Text + "..ProductCategories");
+                SqlIslemleri.InsertUpdateDeleteYap("DELETE " + comboBox1.Text + "..ProductPrices");
+                SqlIslemleri.InsertUpdateDeleteYap("DELETE " + comboBox1.Text + "..ProductCategories");
 
-
-                _kod = "";
                 for (int f = 1; f < 7; f++)
                 {
-
-                    _kod = "";
-                    _kod = _kod + "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select '" + __alisfiyatid + "', (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), '" + __parabirimi + "',NULL,NULL,BR.SATISFIYATI" + f + "," + f + ",ISNULL(BR.KDVDAHIL,0),NULL,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO  WHERE ISNULL(BR.SATISFIYATI" + f + ",0)>0";
-
+                    _kod = "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                           "SELECT '" + __alisfiyatid + "', P.Id, PU.Id, '" + __parabirimi + "', NULL, NULL, BR.SATISFIYATI" + f + ", " + f + ", ISNULL(BR.KDVDAHIL,0), NULL, '" + _forzakullaniciind + "', GETDATE(), '" + _forzakullaniciind + "', GETDATE(), 1 " +
+                           "FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST " +
+                           "INNER JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO " +
+                           "INNER JOIN " + comboBox1.Text + "..Products AS P ON P.Code=REPLACE(ST.STOKKODU,CHAR(39),'') " +
+                           "INNER JOIN " + _unitsSub + " AS U ON U.Name=ISNULL(BR.BIRIMADI,'ADET') " +
+                           "INNER JOIN " + _prodUnitsSub + " AS PU ON PU.ProductId=P.Id AND PU.UnitId=U.Id " +
+                           "WHERE ISNULL(BR.SATISFIYATI" + f + ",0)>0";
                     da = new SqlDataAdapter(_kod, contest);
                     da.SelectCommand.CommandTimeout = 90000;
                     da.SelectCommand.ExecuteNonQuery();
-
                 }
 
-
-                _kod = "";
-                _kod = _kod + "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select '" + __satisfiyatid + "', (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1  Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT  Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), '" + __parabirimi + "',NULL,NULL,ST.ALISFIYATI,1,1,NULL,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND WHERE ISNULL(ST.ALISFIYATI,0)>0";
-
+                _kod = "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                       "SELECT '" + __satisfiyatid + "', P.Id, PU.Id, '" + __parabirimi + "', NULL, NULL, ST.ALISFIYATI, 1, 1, NULL, '" + _forzakullaniciind + "', GETDATE(), '" + _forzakullaniciind + "', GETDATE(), 1 " +
+                       "FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST " +
+                       "INNER JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND " +
+                       "INNER JOIN " + comboBox1.Text + "..Products AS P ON P.Code=REPLACE(ST.STOKKODU,CHAR(39),'') " +
+                       "INNER JOIN " + _unitsSub + " AS U ON U.Name=ISNULL(BR.BIRIMADI,'ADET') " +
+                       "INNER JOIN " + _prodUnitsSub + " AS PU ON PU.ProductId=P.Id AND PU.UnitId=U.Id " +
+                       "WHERE ISNULL(ST.ALISFIYATI,0)>0";
                 da = new SqlDataAdapter(_kod, contest);
                 da.SelectCommand.CommandTimeout = 90000;
                 da.SelectCommand.ExecuteNonQuery();
 
-
-
-                _kod = "";
-                _kod = _kod + "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select '" + __satisfiyatid + "', (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1  Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT  Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), '" + __parabirimi + "',NULL,NULL,ST.MALIYET,1,1,NULL,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND WHERE ISNULL(ST.MALIYET,0)>0";
+                _kod = "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                       "SELECT '" + __satisfiyatid + "', P.Id, PU.Id, '" + __parabirimi + "', NULL, NULL, ST.MALIYET, 1, 1, NULL, '" + _forzakullaniciind + "', GETDATE(), '" + _forzakullaniciind + "', GETDATE(), 1 " +
+                       "FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST " +
+                       "INNER JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND " +
+                       "INNER JOIN " + comboBox1.Text + "..Products AS P ON P.Code=REPLACE(ST.STOKKODU,CHAR(39),'') " +
+                       "INNER JOIN " + _unitsSub + " AS U ON U.Name=ISNULL(BR.BIRIMADI,'ADET') " +
+                       "INNER JOIN " + _prodUnitsSub + " AS PU ON PU.ProductId=P.Id AND PU.UnitId=U.Id " +
+                       "WHERE ISNULL(ST.MALIYET,0)>0";
                 da = new SqlDataAdapter(_kod, contest);
                 da.SelectCommand.CommandTimeout = 90000;
                 da.SelectCommand.ExecuteNonQuery();
 
-
-                _kod = "";
-                _kod = _kod + ("INSERT INTO   [" + comboBox1.Text + "].[dbo].[ProductCategories] ([ProductId],[CategoryId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) ");
-
+                string[] _ozelKodAdlari = new string[] { "", "Tür", "Sınıf", "Grup", "4-ÖK", "5-ÖK", "Sezon / Yıl", "Marka", "Model", "Renk", "Beden/No", "11-ÖK", "12-ÖK", "13-ÖK", "14-ÖK", "15-ÖK", "16-ÖK", "17-ÖK", "18-ÖK", "19-ÖK", "20-ÖK" };
                 for (int z = 1; z < 21; z++)
                 {
-                    switch (z)
-                    {
-                        case 1:
-                            _özelkod = "Tür";
-                            break;
-                        case 2:
-                            _özelkod = "Sınıf";
-                            break;
-                        case 3:
-                            _özelkod = "Grup";
-                            break;
-                        case 4:
-                            _özelkod = "4-ÖK";
-                            break;
-                        case 5:
-                            _özelkod = "5-ÖK";
-                            break;
-                        case 6:
-                            _özelkod = "Sezon / Yıl";
-                            break;
-                        case 7:
-                            _özelkod = "Marka";
-                            break;
-                        case 8:
-                            _özelkod = "Model";
-                            break;
-                        case 9:
-                            _özelkod = "Renk";
-                            break;
-                        case 10:
-                            _özelkod = "Beden/No";
-                            break;
-                        case 11:
-                            _özelkod = "11-ÖK";
-                            break;
-
-                        case 12:
-                            _özelkod = "12-ÖK";
-                            break;
-                        case 13:
-                            _özelkod = "13-ÖK";
-                            break;
-                        case 14:
-                            _özelkod = "14-ÖK";
-                            break;
-                        case 15:
-                            _özelkod = "15-ÖK";
-                            break;
-                        case 16:
-                            _özelkod = "16-ÖK";
-                            break;
-                        case 17:
-                            _özelkod = "17-ÖK";
-                            break;
-                        case 18:
-                            _özelkod = "18-ÖK";
-                            break;
-                        case 19:
-                            _özelkod = "19-ÖK";
-                            break;
-                        case 20:
-                            _özelkod = "20-ÖK";
-                            break;
-                        default:
-                            _özelkod = "Bos";
-                            break;
-                    }
-
-
-                    switch (z)
-                    {
-                        case 20:
-                            _kod = _kod + ("SELECT (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(CAR.STOKKODU,CHAR(39),'')),(SELECT  TOP 1 Id FROM " + comboBox1.Text + "..Categories WHERE name=CAR.KOD" + z + " and CategoryLableId=(SELECT Top 1  Id FROM " + comboBox1.Text + "..CategoryLables WHERE Name='" + _özelkod + "')),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR  AS CAR WHERE LEN(ISNULL(CAR.KOD" + z + ",''))>0 AND STOKKODU IS NOT NULL");
-                            break;
-                        default:
-                            _kod = _kod + ("SELECT (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(CAR.STOKKODU,CHAR(39),'')),(SELECT  TOP 1 Id FROM " + comboBox1.Text + "..Categories WHERE name=CAR.KOD" + z + " and CategoryLableId=(SELECT Top 1  Id FROM " + comboBox1.Text + "..CategoryLables WHERE Name='" + _özelkod + "')),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR  AS CAR WHERE LEN(ISNULL(CAR.KOD" + z + ",''))>0 AND STOKKODU IS NOT NULL UNION ");
-                            break;
-                    }
-
+                    _özelkod = _ozelKodAdlari[z];
+                    _kod = "INSERT INTO [" + comboBox1.Text + "].[dbo].[ProductCategories] ([ProductId],[CategoryId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                           "SELECT DISTINCT P.Id, C.Id, '" + _forzakullaniciind + "', GETDATE(), '" + _forzakullaniciind + "', GETDATE(), 1 " +
+                           "FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS CAR " +
+                           "INNER JOIN " + comboBox1.Text + "..Products AS P ON P.Code=REPLACE(CAR.STOKKODU,CHAR(39),'') " +
+                           "INNER JOIN (SELECT Name, CAST(MAX(CAST(Id AS NVARCHAR(36))) AS UNIQUEIDENTIFIER) AS Id FROM " + comboBox1.Text + "..CategoryLables GROUP BY Name) AS CL ON CL.Name='" + _özelkod + "' " +
+                           "INNER JOIN (SELECT Name, CategoryLableId, CAST(MAX(CAST(Id AS NVARCHAR(36))) AS UNIQUEIDENTIFIER) AS Id FROM " + comboBox1.Text + "..Categories GROUP BY Name, CategoryLableId) AS C ON C.Name=CAR.KOD" + z + " AND C.CategoryLableId=CL.Id " +
+                           "WHERE LEN(ISNULL(CAR.KOD" + z + ",''))>0 AND CAR.STOKKODU IS NOT NULL";
+                    da = new SqlDataAdapter(_kod, contest);
+                    da.SelectCommand.CommandTimeout = 900000;
+                    da.SelectCommand.ExecuteNonQuery();
                 }
-
-
-                da = new SqlDataAdapter(_kod, contest);
-                da.SelectCommand.CommandTimeout = 900000;
-                da.SelectCommand.ExecuteNonQuery();
-
 
                 switch (checkBox1.Checked)
                 {
                     case true:
-
-                        __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "'");
-                        _kod = ("INSERT INTO    [" + comboBox1.Text + "].[dbo].[BusinessProducts] ([BusinessId],[ProductId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status])  SELECT '" + __firmaind + "',(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(CAR.STOKKODU,CHAR(39),'')),'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR  AS CAR ");
+                        __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE [Code]='" + comboBox5.Text + "'");
+                        _kod = "INSERT INTO [" + comboBox1.Text + "].[dbo].[BusinessProducts] ([BusinessId],[ProductId],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                               "SELECT DISTINCT '" + __firmaind + "', P.Id, '" + _forzakullaniciind + "', GETDATE(), '" + _forzakullaniciind + "', GETDATE(), 1 " +
+                               "FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS CAR " +
+                               "INNER JOIN " + comboBox1.Text + "..Products AS P ON P.Code=REPLACE(CAR.STOKKODU,CHAR(39),'') " +
+                               "LEFT JOIN [" + comboBox1.Text + "].[dbo].[BusinessProducts] AS BP ON BP.BusinessId='" + __firmaind + "' AND BP.ProductId=P.Id " +
+                               "WHERE BP.Id IS NULL";
                         da = new SqlDataAdapter(_kod, contest);
                         da.SelectCommand.CommandTimeout = 900000;
                         da.SelectCommand.ExecuteNonQuery();
-
-
                         break;
                     default:
                         break;
                 }
-
-
-
 
                 contest.Close();
 
@@ -4011,57 +4087,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             {
                 if (rbAktarimServis != null && rbAktarimServis.Checked)
                 {
-                    string _sqlkoduServis = "SELECT REPLACE(ST.STOKKODU,CHAR(39),'') AS KOD,MALINCINSI AS DEPOADI,ISNULL(STATUS,1) AS STATUS FROM " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + firma + "TBLBIRIMLEREX AS BR ON ST.ANABIRIM=BR.IND WHERE BR.IND IS NOT NULL and " + __StokKart + "";
-                    DataTable dtServis = SqlIslemleri.VerileriTabloyaDoldur(_sqlkoduServis);
-                    string jsonStringServis = JsonConvert.SerializeObject(dtServis);
-                    jsonStringServis = "{" + (char)34 + "Succes" + (char)34 + ":" + jsonStringServis + "}";
-                    TrendyolProduct.TanimClass.TanimRoot tanimServis = JsonConvert.DeserializeObject<TrendyolProduct.TanimClass.TanimRoot>(jsonStringServis);
-                    WriteLog(jsonStringServis, "StoklarLog");
-                    progressBar1.Maximum = tanimServis.Succes.Count();
-
-                    string defaultBranchId = ForzaApiClient.Instance.GetDefaultBranchId();
-                    LogEkle(string.Format("  ℹ️ [API] Hedef Şube: {0} ({1})", ForzaApiClient.Instance.CurrentBranchName ?? "Varsayılan Şube", defaultBranchId ?? "Belirtilmedi"), Color.FromArgb(79, 70, 229));
-
-                    int basarili = 0;
-                    int hatali = 0;
-                    for (int i = 0; i < tanimServis.Succes.Count(); i++)
-                    {
-                        progressBar1.Value = i;
-                        string stokKodu = tanimServis.Succes[i].KOD;
-                        string stokAdi = tanimServis.Succes[i].DEPOADI;
-
-                        var apiRes = ForzaApiClient.Instance.AddProduct(stokKodu, stokAdi ?? stokKodu, stokAdi, 1, 20.0, defaultBranchId);
-                        if (apiRes.Success)
-                        {
-                            basarili++;
-                            LogEkle(string.Format("  ✅ [API] Stok (Genel) aktarıldı & şubeye bağlandı: {0} - {1}", stokKodu, stokAdi), Color.FromArgb(22, 101, 52));
-                            WriteLog(string.Format("API Stok Genel: {0} ({1} ms)", stokKodu, apiRes.ElapsedMilliseconds), "StoklarLog");
-                        }
-                        else
-                        {
-                            hatali++;
-                            LogEkle(string.Format("  ⚠️ [API] Stok (Genel) aktarım hatası: {0} (HTTP {1}) - {2}", stokKodu, apiRes.StatusCode, apiRes.ErrorMessage ?? apiRes.ResponseBody), Color.FromArgb(185, 28, 28));
-                            WriteLog(string.Format("API Stok Genel Hata: {0} - {1}", stokKodu, apiRes.ResponseBody), "StoklarLog");
-                        }
-                    }
-
-                    if (hatali > 0 && basarili == 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Stoklar  Genel"))
-                            _hataliAdimlar.Add("Stoklar  Genel");
-                        LogEkle(string.Format("⛔ [API] Stok (Genel) aktarımı başarısız! {0} adet stok aktarılamadı.", hatali), Color.FromArgb(220, 38, 38), true);
-                    }
-                    else if (hatali > 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Stoklar  Genel"))
-                            _hataliAdimlar.Add("Stoklar  Genel");
-                        LogEkle(string.Format("⚠️ [API] Stok (Genel) aktarımı kısmi tamamlandı: {0} başarılı, {1} hatalı.", basarili, hatali), Color.FromArgb(234, 88, 12), true);
-                    }
-                    else
-                    {
-                        LogEkle(string.Format("🎉 [API] Tüm genel stoklar başarıyla aktarıldı & şubeye bağlandı ({0} adet).", basarili), Color.FromArgb(22, 101, 52), true);
-                    }
-
+                    ApiStokAktar(firma, "Stoklar  Genel");
                     return;
                 }
 
@@ -4234,7 +4260,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
 
                             _kod = "";
-                            _kod = " INSERT INTO " + comboBox1.Text + "..Barcodes ([ProductId],[ProductUnitId],[BarcodeText],[Type],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select  (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), BR.BARCODE,CASE WHEN BARCODESTD=1 THEN 'EAN13' WHEN BARCODESTD=2 THEN 'EANA8' ELSE 'CODE39' END, '" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO where ST.STOKKODU='" + TanimRootClass.Succes[i].KOD + "' AND  REPLACE(BR.BARCODE,CHAR(39),'') NOT IN (SELECT ISNULL(BarcodeText,'') FROM " + comboBox1.Text + "..Barcodes ) and  LEN(BR.BARCODE)>0 AND BR.BARCODE IN (SELECT BARCODE FROM (SELECT * FROM (SELECT BARCODE,BIRIMADI,COUNT(*) AS KS FROM " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX GROUP BY BARCODE,BIRIMADI) AS T WHERE T.KS=1) AS P) ";
+                            _kod = " INSERT INTO " + comboBox1.Text + "..Barcodes ([ProductId],[ProductUnitId],[BarcodeText],[Type],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select  (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId IN (SELECT Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), BR.BARCODE,CASE WHEN BARCODESTD=1 THEN 'EAN13' WHEN BARCODESTD=2 THEN 'EANA8' ELSE 'CODE39' END, '" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO where ST.STOKKODU='" + TanimRootClass.Succes[i].KOD + "' AND  REPLACE(BR.BARCODE,CHAR(39),'') NOT IN (SELECT ISNULL(BarcodeText,'') FROM " + comboBox1.Text + "..Barcodes ) and  LEN(BR.BARCODE)>0 AND BR.IND IN (SELECT MIN(IND) FROM " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX WHERE LEN(ISNULL(BARCODE,''))>0 GROUP BY BARCODE) ";
                             WriteLog(_kod, "StoklarLog");
                             SqlIslemleri.InsertUpdateDeleteYap(_kod);
 
@@ -4250,7 +4276,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                             {
 
 
-                                _kod = _kod + "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select '" + __alisfiyatid + "', (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId=(SELECT Top 1 Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), case WHEN   BR.PB" + f + "='TL' THEN 'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB'  WHEN   BR.PB" + f + "='$' THEN '6FC103FD-34D6-4E41-6BED-08DADEA9075A'  WHEN   BR.PB" + f + "='€' THEN 'AED5498A-84C3-4FDF-6BF0-08DADEA9075A' ELSE 'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB' END ,NULL,NULL,BR.SATISFIYATI" + f + "," + f + ",ISNULL(BR.KDVDAHIL,0),NULL,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO  WHERE ST.STOKKODU='" + TanimRootClass.Succes[i].KOD + "' AND ISNULL(BR.SATISFIYATI" + f + ",0)>0";
+                                _kod = _kod + "INSERT INTO " + comboBox1.Text + "..ProductPrices ([PriceHeaderId],[ProductId],[ProductUnitId],[CurrencyUnitId],[CategoryId],[DiscountId],[Price],[PriceIndex],[IsValueAddedTaxIncuded],[IsValueAddedTaxInWholesale],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) select '" + __alisfiyatid + "', (SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),'')), (SELECT Top 1 Id from " + comboBox1.Text + "..ProductUnits as tt where tt.UnitId IN (SELECT Id FROM " + comboBox1.Text + "..Units WHERE Name=ISNULL(BR.BIRIMADI,'ADET')) and  ProductId=(SELECT Top 1 Id From " + comboBox1.Text + "..Products where Code=REPLACE(ST.STOKKODU,CHAR(39),''))), case WHEN   BR.PB" + f + "='TL' THEN 'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB'  WHEN   BR.PB" + f + "='$' THEN '6FC103FD-34D6-4E41-6BED-08DADEA9075A'  WHEN   BR.PB" + f + "='€' THEN 'AED5498A-84C3-4FDF-6BF0-08DADEA9075A' ELSE 'D702AA40-A61B-47CE-A0FE-5B16ECA0ABEB' END ,NULL,NULL,BR.SATISFIYATI" + f + "," + f + ",ISNULL(BR.KDVDAHIL,0),NULL,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1 from " + comboBox2.Text + ".." + firma + "TBLSTOKLAR AS ST LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLBIRIMLEREX AS BR ON ST.IND=BR.STOKNO  WHERE ST.STOKKODU='" + TanimRootClass.Succes[i].KOD + "' AND ISNULL(BR.SATISFIYATI" + f + ",0)>0";
 
 
                             }
@@ -4398,6 +4424,14 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             {
                 string _sqlkodu = "select SUB.SUBEADI AS KOD,ISNULL(KAS.KASAADI,'') AS DEPOADI,ISNULL(1,1) AS STATUS  from " + comboBox2.Text + ".." + firma + "TBLKRDSUBELER AS SUB LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLKRDKASALAR AS KAS ON KAS.SUBENO=SUB.IND ";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
+                if (rbAktarimServis != null && rbAktarimServis.Checked)
+                {
+                    ForzaApiAktarim skAktarimci = ApiAktarimciOlustur();
+                    ApiAktarimSonuc skSonuc = CalistirApiGorevi(() => skAktarimci.SubeKasaAktar(dt));
+                    ApiAdimSonucu("Subeler/Kasalar", "Şube/Kasa", skSonuc);
+                    return;
+                }
+
                 TirnakKacir(dt);
                 string jsonString = JsonConvert.SerializeObject(dt);
                 jsonString = jsonString.ToString();
@@ -4405,65 +4439,6 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 TrendyolProduct.TanimClass.TanimRoot TanimRootClass = JsonConvert.DeserializeObject<TrendyolProduct.TanimClass.TanimRoot>(jsonString);
                 WriteLog(jsonString, "SubeKasaLog");
                 progressBar1.Maximum = TanimRootClass.Succes.Count();
-
-                if (rbAktarimServis != null && rbAktarimServis.Checked)
-                {
-                    int basarili = 0;
-                    int hatali = 0;
-                    for (int j = 0; j < TanimRootClass.Succes.Count(); j++)
-                    {
-                        progressBar1.Value = j;
-                        string sAdi = TanimRootClass.Succes[j].KOD;
-                        string kAdi = TanimRootClass.Succes[j].DEPOADI;
-
-                        if (!string.IsNullOrEmpty(sAdi))
-                        {
-                            var rSub = ForzaApiClient.Instance.AddBranch(sAdi);
-                            if (rSub.Success)
-                            {
-                                basarili++;
-                                LogEkle(string.Format("  ✅ [API] Şube aktarıldı: {0}", sAdi), Color.FromArgb(22, 101, 52));
-                            }
-                            else
-                            {
-                                hatali++;
-                                LogEkle(string.Format("  ⚠️ [API] Şube aktarım hatası: {0} ({1})", sAdi, rSub.ErrorMessage ?? rSub.ResponseBody), Color.FromArgb(185, 28, 28));
-                            }
-                        }
-                        if (!string.IsNullOrEmpty(kAdi))
-                        {
-                            var rKas = ForzaApiClient.Instance.AddCashier(kAdi);
-                            if (rKas.Success)
-                            {
-                                basarili++;
-                                LogEkle(string.Format("  ✅ [API] Kasa aktarıldı: {0}", kAdi), Color.FromArgb(22, 101, 52));
-                            }
-                            else
-                            {
-                                hatali++;
-                                LogEkle(string.Format("  ⚠️ [API] Kasa aktarım hatası: {0} ({1})", kAdi, rKas.ErrorMessage ?? rKas.ResponseBody), Color.FromArgb(185, 28, 28));
-                            }
-                        }
-                    }
-
-                    if (hatali > 0 && basarili == 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Subeler/Kasalar"))
-                            _hataliAdimlar.Add("Subeler/Kasalar");
-                        LogEkle(string.Format("⛔ [API] Şube/Kasa aktarımı başarısız! {0} adet kayıt aktarılamadı.", hatali), Color.FromArgb(220, 38, 38), true);
-                    }
-                    else if (hatali > 0)
-                    {
-                        if (!_hataliAdimlar.Contains("Subeler/Kasalar"))
-                            _hataliAdimlar.Add("Subeler/Kasalar");
-                        LogEkle(string.Format("⚠️ [API] Şube/Kasa aktarımı kısmi tamamlandı: {0} başarılı, {1} hatalı.", basarili, hatali), Color.FromArgb(234, 88, 12), true);
-                    }
-                    else
-                    {
-                        LogEkle(string.Format("🎉 [API] Tüm şube ve kasalar başarıyla aktarıldı ({0} adet).", basarili), Color.FromArgb(22, 101, 52), true);
-                    }
-                    return;
-                }
 
                 for (int i = 0; i < TanimRootClass.Succes.Count(); i++)
                 {
@@ -4519,7 +4494,21 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             {
                 string _sqlkodu = "";
                 _sqlkodu = "select OZELKOD1 as KOD,OZELKOD2 AS DEPOADI,ISNULL(1,1) AS STATUS from " + comboBox2.Text + ".." + firma + donem + "VBASLIKLAR where LEN(OZELKOD1)>0  AND LEN(OZELKOD2)>0  GROUP BY OZELKOD1,OZELKOD2";
-                DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
+                DataTable dt = null;
+                try { dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu); }
+                catch
+                {
+                    _sqlkodu = "SELECT OZELKOD1 AS KOD, OZELKOD2 AS DEPOADI, 1 AS STATUS FROM " + comboBox2.Text + ".." + firma + donem + "TBLCARIHAREKETLERI WHERE LEN(ISNULL(OZELKOD1,''))>0 AND LEN(ISNULL(OZELKOD2,''))>0 GROUP BY OZELKOD1, OZELKOD2";
+                    try { dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu); } catch { dt = null; }
+                }
+                if (dt == null || dt.Rows.Count == 0)
+                {
+                    dt = new DataTable();
+                    dt.Columns.Add("KOD", typeof(string));
+                    dt.Columns.Add("DEPOADI", typeof(string));
+                    dt.Columns.Add("STATUS", typeof(int));
+                    dt.Rows.Add("MERKEZ", "MERKEZ", 1);
+                }
                 TirnakKacir(dt);
                 string jsonString = JsonConvert.SerializeObject(dt);
                 jsonString = jsonString.ToString();
@@ -4755,100 +4744,208 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             }
         }
 
+        private string CariDevirSorgusuOlustur(string vegaDb, string firma, string donem, DateTime devirTarihi, bool belgelerAktariliyor)
+        {
+            string strGun = devirTarihi.ToString("yyyy-MM-dd");
+            string strGunSonu = devirTarihi.ToString("yyyy-MM-dd 23:59:59");
+            string tarihKosulu = belgelerAktariliyor
+                ? ("(HR.TARIH < '" + strGun + "' OR (HR.IZAHAT IN (103,104) AND HR.TARIH >= '" + strGun + "' AND HR.TARIH <= '" + strGunSonu + "'))")
+                : ("(HR.TARIH <= '" + strGunSonu + "')");
+
+            return
+                "SELECT REPLACE(LTRIM(RTRIM(CAR.FIRMAKODU)),CHAR(39),'') AS KOD, " +
+                "ISNULL(CAR.FIRMAADI, CAR.FIRMAKODU) AS FIRMAADI, " +
+                "CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('','TL','TRY','TRL') THEN 'TL' " +
+                "     WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('$','USD','DOLAR') THEN '$' " +
+                "     WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('€','EUR','EURO') THEN '€' " +
+                "     ELSE LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL'))) END AS PARABIRIMI, " +
+                "SUM(ISNULL(HR.BORC,0) - ISNULL(HR.ALACAK,0)) AS BAKIYE, " +
+                "ABS(SUM(ISNULL(HR.BORC,0) - ISNULL(HR.ALACAK,0))) AS GBAKIYE, " +
+                "ABS(SUM((ISNULL(HR.BORC,0) - ISNULL(HR.ALACAK,0)) / CASE WHEN ISNULL(HR.KUR,0) <= 0 THEN 1 ELSE HR.KUR END)) AS KURGBAKIYE, " +
+                "CASE WHEN ABS(SUM((ISNULL(HR.BORC,0) - ISNULL(HR.ALACAK,0)) / CASE WHEN ISNULL(HR.KUR,0) <= 0 THEN 1 ELSE HR.KUR END)) > 0 " +
+                "     THEN ABS(SUM(ISNULL(HR.BORC,0) - ISNULL(HR.ALACAK,0))) / ABS(SUM((ISNULL(HR.BORC,0) - ISNULL(HR.ALACAK,0)) / CASE WHEN ISNULL(HR.KUR,0) <= 0 THEN 1 ELSE HR.KUR END)) " +
+                "     ELSE 1 END AS KUR " +
+                "FROM [" + vegaDb + "]..[" + firma + donem + "TBLCARIHAREKETLERI] AS HR " +
+                "INNER JOIN [" + vegaDb + "]..[" + firma + "TBLCARI] AS CAR ON CAR.IND = HR.FIRMANO " +
+                "WHERE ISNULL(HR.FORZA,0) = 0 AND CAR.FIRMAKODU IS NOT NULL AND LTRIM(RTRIM(CAR.FIRMAKODU)) <> '' AND " + tarihKosulu + " " +
+                "GROUP BY REPLACE(LTRIM(RTRIM(CAR.FIRMAKODU)),CHAR(39),''), ISNULL(CAR.FIRMAADI, CAR.FIRMAKODU), " +
+                "CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('','TL','TRY','TRL') THEN 'TL' " +
+                "     WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('$','USD','DOLAR') THEN '$' " +
+                "     WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('€','EUR','EURO') THEN '€' " +
+                "     ELSE LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL'))) END " +
+                "HAVING ABS(SUM(ISNULL(HR.BORC,0) - ISNULL(HR.ALACAK,0))) >= 0.01";
+        }
+
+        private DataTable StokDevirTablosuGetir(string vegaDb, string firma, string donem, DateTime devirTarihi)
+        {
+            string devirGunSonu = devirTarihi.ToString("yyyy-MM-dd 23:59:59");
+            string depoEnvTabloVar = SqlIslemleri.TekVeriOku("SELECT CASE WHEN OBJECT_ID('[" + vegaDb + "].[dbo].[" + firma + donem + "TBLDEPOENVANTER]', 'U') IS NOT NULL THEN '1' ELSE '0' END");
+            string depoEnvSayi = (depoEnvTabloVar == "1")
+                ? SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM [" + vegaDb + "]..[" + firma + donem + "TBLDEPOENVANTER] WHERE TARIH <= '" + devirGunSonu + "'")
+                : "0";
+            bool depoEnvKullan = (depoEnvTabloVar == "1" && depoEnvSayi != "0" && !string.IsNullOrEmpty(depoEnvSayi));
+
+            string hareketTabloSql = depoEnvKullan
+                ? ("[" + vegaDb + "]..[" + firma + donem + "TBLDEPOENVANTER] AS HR")
+                : ("(SELECT STOKNO, DEPO, TARIH, (ISNULL(GIREN,0) - ISNULL(CIKAN,0)) AS ENVANTER FROM [" + vegaDb + "]..[" + firma + donem + "TBLSTOKHAREKETLERI]) AS HR");
+
+            string sql =
+                "SELECT ISNULL(NULLIF(LTRIM(RTRIM(DEP.DEPOKODU)),''), 'MERKEZ') AS DEPOKODU, " +
+                "REPLACE(LTRIM(RTRIM(ST.STOKKODU)), CHAR(39), '') AS STOKKODU, " +
+                "ISNULL(ST.MALINCINSI, ST.STOKKODU) AS MALINCINSI, " +
+                "ISNULL(NULLIF(LTRIM(RTRIM(BR.BIRIMADI)),''), 'ADET') AS BIRIMADI, " +
+                "ISNULL(BR.KDV, 0) AS KDV, " +
+                "ISNULL(NULLIF(ST.MALIYET, 0), ISNULL(ST.ALISFIYATI, 0)) AS MALIYET, " +
+                "SUM(ISNULL(HR.ENVANTER, 0)) AS MIKTAR " +
+                "FROM [" + vegaDb + "]..[" + firma + "TBLSTOKLAR] AS ST " +
+                "LEFT JOIN [" + vegaDb + "]..[" + firma + "TBLBIRIMLEREX] AS BR ON ST.ANABIRIM = BR.IND " +
+                "INNER JOIN " + hareketTabloSql + " ON HR.STOKNO = ST.IND " +
+                "LEFT JOIN [" + vegaDb + "]..[" + firma + "TBLDEPOLAR] AS DEP ON DEP.IND = HR.DEPO " +
+                "WHERE ST.STOKKODU IS NOT NULL AND LTRIM(RTRIM(ST.STOKKODU)) <> '' " +
+                "AND HR.TARIH <= '" + devirGunSonu + "' AND ISNULL(ST.STOKTIPI, 0) NOT IN (100,35,29,30,31,24) " +
+                "GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(DEP.DEPOKODU)),''), 'MERKEZ'), " +
+                "REPLACE(LTRIM(RTRIM(ST.STOKKODU)), CHAR(39), ''), " +
+                "ISNULL(ST.MALINCINSI, ST.STOKKODU), " +
+                "ISNULL(NULLIF(LTRIM(RTRIM(BR.BIRIMADI)),''), 'ADET'), " +
+                "ISNULL(BR.KDV, 0), " +
+                "ISNULL(NULLIF(ST.MALIYET, 0), ISNULL(ST.ALISFIYATI, 0)) " +
+                "HAVING ABS(SUM(ISNULL(HR.ENVANTER, 0))) > 0.0001";
+
+            return SqlIslemleri.VerileriTabloyaDoldur(sql);
+        }
+
         void CariBakiye(string firma, string donem)
         {
-
             try
             {
-                String strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
-                string _sqlkodu = "SELECT FIRMAKODU AS KOD,SUM(BORC-ALACAK) AS BAKIYE,ABS(SUM(BORC-ALACAK)) AS GBAKIYE,HR.PARABIRIMI,FIRMAADI,KUR,ABS(SUM(BORC-ALACAK))/ISNULL(NULLIF(KUR,0),1) AS KURGBAKIYE   FROM " + comboBox2.Text + ".." + firma + donem + "TBLCARIHAREKETLERI AS HR LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO WHERE ISNULL(FORZA,0)=0 AND  HR.TARIH<'" + strStartDate + "'  GROUP BY KUR,FIRMAKODU,HR.PARABIRIMI,FIRMAADI  HAVING SUM(BORC-ALACAK)<>0 UNION SELECT FIRMAKODU AS KOD,SUM(BORC-ALACAK) AS BAKIYE,ABS(SUM(BORC-ALACAK)) AS GBAKIYE,HR.PARABIRIMI,FIRMAADI,KUR,ABS(SUM(BORC-ALACAK))/ISNULL(NULLIF(KUR,0),1) AS KURGBAKIYE  FROM " + comboBox2.Text + ".." + firma + donem + "TBLCARIHAREKETLERI AS HR LEFT JOIN " + comboBox2.Text + ".." + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO WHERE ISNULL(FORZA,0)=0 AND  IZAHAT IN (103,104) AND  HR.TARIH='" + strStartDate + "'  GROUP BY FIRMAKODU,HR.PARABIRIMI,FIRMAADI,KUR  HAVING SUM(BORC-ALACAK)<>0";
-                strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd 01:00:00");
+                bool belgelerSecili = false;
+                for (int c = 0; c < checkedListBox1.Items.Count; c++)
+                {
+                    if (checkedListBox1.GetItemChecked(c) && checkedListBox1.Items[c].ToString() == "Belgeler")
+                    {
+                        belgelerSecili = true;
+                        break;
+                    }
+                }
+
+                string _sqlkodu = CariDevirSorgusuOlustur(comboBox2.Text, firma, donem, Convert.ToDateTime(this.dateTimePicker1.Value), belgelerSecili);
+                String strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd 01:00:00");
+                string devirGun = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy.MM.dd");
+
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
                 TirnakKacir(dt);
-                string jsonString = JsonConvert.SerializeObject(dt);
-                jsonString = jsonString.ToString();
-                jsonString = "{" + (char)34 + "Succes" + (char)34 + ":" + jsonString.ToString() + "}";
+                string jsonString = "{" + (char)34 + "Succes" + (char)34 + ":" + JsonConvert.SerializeObject(dt) + "}";
                 TrendyolProduct.CaridevirClass.CariDevirRoot CariDevirRootClass = JsonConvert.DeserializeObject<TrendyolProduct.CaridevirClass.CariDevirRoot>(jsonString);
                 WriteLog(jsonString, "CariDevirLog");
+
+                if (CariDevirRootClass == null || CariDevirRootClass.Succes == null || CariDevirRootClass.Succes.Count == 0)
+                {
+                    LogEkle("  ℹ️ [SQL] Aktarılacak cari devir bakiyesi bulunamadı.", Color.FromArgb(100, 116, 139));
+                    return;
+                }
+
+                int aktarilan = 0;
+                int atlananMevcut = 0;
+                int bulunamayanCari = 0;
+                string tryId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[CurrencyUnits] WHERE Code='TRY' OR Name='TRY'");
+                string usdId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[CurrencyUnits] WHERE Code='USD' OR Name='USD'");
+                string eurId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[CurrencyUnits] WHERE Code='EUR' OR Name='EUR'");
+
                 progressBar1.Maximum = CariDevirRootClass.Succes.Count();
                 for (int i = 0; i < CariDevirRootClass.Succes.Count(); i++)
                 {
-
-
-                    switch (CariDevirRootClass.Succes[i].PARABIRIMI)
-                    {
-                        case "TL":
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='TRY'");
-
-
-                            break;
-                        case "$":
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='USD'");
-                            break;
-
-                        case "€":
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='EUR'");
-                            break;
-                        default:
-                            __parabirimi = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..CurrencyUnits where Name='TRY'");
-                            break;
-                    }
-
-
-
                     progressBar1.Value = i;
-                    _ks = SqlIslemleri.TekVeriOku("SELECT COUNT(Id) FROM " + comboBox1.Text + "..[Customers] WHERE  [CustomerNumber]='" + CariDevirRootClass.Succes[i].KOD + "'");
-                    switch (_ks)
+                    var item = CariDevirRootClass.Succes[i];
+                    string cariKod = (item.KOD ?? "").Trim();
+                    if (string.IsNullOrEmpty(cariKod)) continue;
+
+                    switch ((item.PARABIRIMI ?? "TL").Trim())
                     {
-                        case "0":
-
-                            WriteLog("Cari firma Kodu Foraza Yok:" + CariDevirRootClass.Succes[i].KOD + "", "CariDevirLog");
-
+                        case "$":
+                        case "USD":
+                            __parabirimi = !string.IsNullOrEmpty(usdId) ? usdId : tryId;
+                            break;
+                        case "€":
+                        case "EUR":
+                            __parabirimi = !string.IsNullOrEmpty(eurId) ? eurId : tryId;
                             break;
                         default:
-                            _ks = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Customers] WHERE  [CustomerNumber]='" + CariDevirRootClass.Succes[i].KOD + "'");
-                            if (CariDevirRootClass.Succes[i].BAKIYE < 0)
-                            {
-                                _kod = ("INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT '" + __caridevirgiris + "','CDGF" + i + "','" + strStartDate + "','00000000-0000-0000-0000-000000000000','" + __userind + "','Devir','','','','','" + __firmaind + "','" + __subeind + "','" + CariDevirRootClass.Succes[i].GBAKIYE.ToString().Replace(",", ".") + "','" + __parabirimi + "','" + CariDevirRootClass.Succes[i].KURGBAKIYE.ToString().Replace(",", ".") + "','" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',NULL,NULL,NULL,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1");
-                                WriteLog(_kod, "CariDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-                                __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1  Id FROM " + comboBox1.Text + "..Payments Order By CreatedAt desc");
-
-                                _kod = ("INSERT INTO [" + comboBox1.Text + "]..[PaymentDetails]  ([PaymentId],[Description1],[Description2],[Amount],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId],[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[ProjectId],[CashierId],[CustomerId],[CustomerName],[PaymentType],[TrackKey],[MaturityDate],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT '" + __forzaindmax + "','Devir','',ABS('" + CariDevirRootClass.Succes[i].GBAKIYE.ToString().Replace(",", ".") + "'),'" + __parabirimi + "',ABS('" + CariDevirRootClass.Succes[i].KURGBAKIYE.ToString().Replace(",", ".") + "'),'00000000-0000-0000-0000-000000000000',ABS('" + CariDevirRootClass.Succes[i].GBAKIYE.ToString().Replace(",", ".") + "'),'" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','00000000-0000-0000-0000-000000000000','" + __kasaind + "','" + _ks + "','" + CariDevirRootClass.Succes[i].KOD + "',6,'00000000-0000-0000-0000-000000000000','" + strStartDate + "','" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1");
-                                WriteLog(_kod, "CariDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-                            }
-                            if (CariDevirRootClass.Succes[i].BAKIYE > 0)
-                            {
-                                _kod = ("INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT '" + __caridevircikis + "','CDCF" + i + "','" + strStartDate + "','00000000-0000-0000-0000-000000000000','" + __userind + "','Devir','','','','','" + __firmaind + "','" + __subeind + "',ABS('" + CariDevirRootClass.Succes[i].GBAKIYE.ToString().Replace(",", ".") + "'),'" + __parabirimi + "',ABS('" + CariDevirRootClass.Succes[i].KURGBAKIYE.ToString().Replace(",", ".") + "'),'" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',NULL,NULL,NULL,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1");
-                                WriteLog(_kod, "CariDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-                                __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1  Id FROM " + comboBox1.Text + "..Payments Order By CreatedAt desc");
-                                _kod = ("INSERT INTO [" + comboBox1.Text + "]..[PaymentDetails]  ([PaymentId],[Description1],[Description2],[Amount],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId],[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[ProjectId],[CashierId],[CustomerId],[CustomerName],[PaymentType],[TrackKey],[MaturityDate],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT '" + __forzaindmax + "','Devir','',ABS('" + CariDevirRootClass.Succes[i].GBAKIYE.ToString().Replace(",", ".") + "'),'" + __parabirimi + "',ABS('" + CariDevirRootClass.Succes[i].KURGBAKIYE.ToString().Replace(",", ".") + "'),'00000000-0000-0000-0000-000000000000',ABS('" + CariDevirRootClass.Succes[i].GBAKIYE.ToString().Replace(",", ".") + "'),'" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "','00000000-0000-0000-0000-000000000000','" + __kasaind + "','" + _ks + "','" + CariDevirRootClass.Succes[i].KOD + "',6,'00000000-0000-0000-0000-000000000000','" + strStartDate + "','" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1");
-                                WriteLog(_kod, "CariDevirLog");
-                                SqlIslemleri.InsertUpdateDeleteYap(_kod);
-
-                            }
-                            WriteLog(_kod, "CariDevirLog");
-
+                            __parabirimi = tryId;
                             break;
                     }
 
-                    SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + firma + donem + "TBLCARIHAREKETLERI SET FORZA=1 WHERE ISNULL(FORZA,0)=0 AND  IZAHAT IN (103,104) ");
+                    string musteriId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Customers] WHERE Status=1 AND [CustomerNumber]='" + cariKod + "'");
+                    if (string.IsNullOrEmpty(musteriId))
+                    {
+                        bulunamayanCari++;
+                        WriteLog("Cari firma Kodu Forza'da Yok:" + cariKod, "CariDevirLog");
+                        LogEkle(string.Format("  ⚠️ [SQL] Cari Forza'da bulunamadı, devir atlandı: {0} - {1} (Önce 'Cariler' modülünü aktarınız)", cariKod, item.FIRMAADI), Color.FromArgb(180, 83, 9));
+                        continue;
+                    }
+
+                    string musteriAdi = SqlIslemleri.TekVeriOku("SELECT TOP 1 REPLACE(ISNULL(Name,''),CHAR(39),'') FROM [" + comboBox1.Text + "]..[Customers] WHERE Id='" + musteriId + "'");
+                    if (string.IsNullOrEmpty(musteriAdi)) musteriAdi = (item.FIRMAADI ?? cariKod).Replace("'", "");
+
+                    string docTypeId = (item.BAKIYE < 0) ? __caridevirgiris : __caridevircikis;
+                    string numPrefix = (item.BAKIYE < 0) ? "CDGF" : "CDCF";
+                    if (string.IsNullOrEmpty(docTypeId)) continue;
+
+                    // Ayni cari + firma + para birimi + devir tarihi icin aktif devir bordrosu zaten varsa mukerrer ekleme
+                    string mevcutKontrol = SqlIslemleri.TekVeriOku(
+                        "SELECT COUNT(*) FROM [" + comboBox1.Text + "]..[Payments] P " +
+                        "INNER JOIN [" + comboBox1.Text + "]..[PaymentDetails] PD ON PD.PaymentId = P.Id AND PD.Status = 1 " +
+                        "WHERE P.Status = 1 AND P.DocumentTypeId = '" + docTypeId + "' AND P.BusinessId = '" + __firmaind + "' " +
+                        "AND PD.CustomerId = '" + musteriId + "' AND PD.CurrencyUnitId = '" + __parabirimi + "' " +
+                        "AND CONVERT(nvarchar(10), P.Date, 102) = '" + devirGun + "'");
+                    if (mevcutKontrol != "0" && !string.IsNullOrEmpty(mevcutKontrol))
+                    {
+                        atlananMevcut++;
+                        continue;
+                    }
+
+                    string payNumber = SqlIslemleri.TekVeriOku("SELECT '" + numPrefix + "' + CAST(COUNT(*)+1 AS nvarchar(50)) FROM [" + comboBox1.Text + "]..[Payments] WHERE DocumentTypeId='" + docTypeId + "'");
+                    decimal kur = item.KUR <= 0m ? 1m : item.KUR;
+                    string strGbakiye = Math.Abs(item.GBAKIYE).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    string strKurGbakiye = Math.Abs(item.KURGBAKIYE).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    string strKur = kur.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+                    _kod = "INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) " +
+                        "SELECT '" + docTypeId + "','" + payNumber + "','" + strStartDate + "','00000000-0000-0000-0000-000000000000','" + __userind + "','Devir','','','','','" + __firmaind + "','" + __subeind + "','" + strGbakiye + "','" + __parabirimi + "','" + strKurGbakiye + "','" + strKur + "',NULL,NULL,NULL,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1";
+                    WriteLog(_kod, "CariDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    __forzaindmax = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Payments] WHERE PayNumber='" + payNumber + "' AND DocumentTypeId='" + docTypeId + "' ORDER BY CreatedAt DESC");
+                    if (string.IsNullOrEmpty(__forzaindmax))
+                        __forzaindmax = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Payments] ORDER BY CreatedAt DESC");
+
+                    _kod = "INSERT INTO [" + comboBox1.Text + "]..[PaymentDetails] ([PaymentId],[Description1],[Description2],[Amount],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId],[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[ProjectId],[CashierId],[CustomerId],[CustomerName],[PaymentType],[TrackKey],[MaturityDate],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[BankAccountId],[BankCardContractDetailId]) " +
+                        "SELECT '" + __forzaindmax + "','Devir','','" + strGbakiye + "','" + __parabirimi + "','" + strKurGbakiye + "','00000000-0000-0000-0000-000000000000','" + strGbakiye + "','" + strKur + "','" + strKur + "','00000000-0000-0000-0000-000000000000','" + __kasaind + "','" + musteriId + "','" + musteriAdi + "',6,'00000000-0000-0000-0000-000000000000','" + strStartDate + "','" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000'";
+                    WriteLog(_kod, "CariDevirLog");
+                    SqlIslemleri.InsertUpdateDeleteYap(_kod);
+
+                    aktarilan++;
+                    if (aktarilan <= 25 || aktarilan % 25 == 0)
+                    {
+                        LogEkle(string.Format("  ✅ [SQL] Cari devir aktarıldı: {0} - {1} ({2}: {3:N2} {4})",
+                            cariKod, musteriAdi, item.BAKIYE < 0 ? "Alacak/Giriş" : "Borç/Çıkış", Math.Abs(item.GBAKIYE), item.PARABIRIMI), Color.FromArgb(22, 101, 52));
+                    }
                 }
+
+                if (aktarilan > 0)
+                {
+                    SqlIslemleri.InsertUpdateDeleteYap("UPDATE [" + comboBox2.Text + "]..[" + firma + donem + "TBLCARIHAREKETLERI] SET FORZA=1 WHERE ISNULL(FORZA,0)=0 AND IZAHAT IN (103,104)");
+                }
+
+                LogEkle(string.Format("🎉 [SQL] Cari Devir tamamlandı: {0} aktarıldı, {1} zaten kayıtlı (atlandı), {2} cari Forza'da bulunamadı.",
+                    aktarilan, atlananMevcut, bulunamayanCari), aktarilan > 0 ? Color.FromArgb(22, 101, 52) : Color.FromArgb(100, 116, 139), true);
             }
             catch (Exception ex)
             {
                 HataKaydet(ex);
                 WriteLog(ex.ToString(), "ServisHataLog");
                 WriteLog(ex.ToString(), "CariDevirLog");
-
+                LogEkle("  ⛔ [SQL] Cari Devir hatası: " + ex.Message, Color.FromArgb(185, 28, 28));
             }
-
-
-
         }
         void CariBelgeDevir(string firma, string donem, string BelgeTipi)
         {
@@ -4866,15 +4963,15 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 switch (BelgeTipi)
                 {
                     case "2":
-                        _sqlkodu = "SELECT CAR.FIRMAADI,CEK.KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,CEK.BANKAHESAPNO,CEK.KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO FROM " + firma + donem + "TBLCARGIRBASLIK AS HR LEFT JOIN " + firma + donem + "TBLCARGIRHAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLCEKGIRIS AS CEK ON CEK.IND=HRK.BELGELINK WHERE HR.IPTAL=0 AND IZAHAT=2 AND HRK.STATUS=1";
+                        _sqlkodu = "SELECT CAR.FIRMAADI,CEK.KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,CEK.BANKAHESAPNO,CEK.KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO FROM " + firma + donem + "TBLCARGIRBASLIK AS HR LEFT JOIN " + firma + donem + "TBLCARGIRHAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLCEKGIRIS AS CEK ON CEK.IND=HRK.BELGELINK WHERE HR.IPTAL=0 AND IZAHAT=2 AND HRK.STATUS=1";
                         __evraktipi = "6B400CF3-D1AE-4CCC-B27D-08DA9D3F6938";
                         break;
                     case "3":
-                        _sqlkodu = "SELECT  CAR.FIRMAADI,CEK.KESIDEEDEN, HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'SENET' AS KOD,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,CEK.SEHIR AS  KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO FROM " + firma + donem + "TBLCARGIRBASLIK AS HR LEFT JOIN " + firma + donem + "TBLCARGIRHAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLSENETGIRIS AS CEK ON CEK.IND=HRK.BELGELINK WHERE HR.IPTAL=0 AND IZAHAT=3 AND HRK.STATUS=8 ";
+                        _sqlkodu = "SELECT  CAR.FIRMAADI,CEK.KESIDEEDEN, HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'SENET' AS KOD,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,CEK.SEHIR AS  KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO FROM " + firma + donem + "TBLCARGIRBASLIK AS HR LEFT JOIN " + firma + donem + "TBLCARGIRHAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLSENETGIRIS AS CEK ON CEK.IND=HRK.BELGELINK WHERE HR.IPTAL=0 AND IZAHAT=3 AND HRK.STATUS=8 ";
                         __evraktipi = "6B400CF3-D1AE-4CCC-B27D-08DA9D3F6938";
                         break;
                     case "4":
-                        _sqlkodu = "SELECT  CAST(HRK.ACIKLAMA AS NVARCHAR(4000)) AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,CEK.BELGENO,'' AS TAKIPNO  FROM " + firma + donem + "TBLCARGIRBASLIK AS HR LEFT JOIN " + firma + donem + "TBLCARGIRHAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLCEKGIRIS AS CEK ON CEK.IND=HRK.BELGELINK WHERE HR.IPTAL=0 AND IZAHAT=4 AND HRK.STATUS=27";
+                        _sqlkodu = "SELECT  CAST(HRK.ACIKLAMA AS NVARCHAR(4000)) AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,CEK.BELGENO,'' AS TAKIPNO  FROM " + firma + donem + "TBLCARGIRBASLIK AS HR LEFT JOIN " + firma + donem + "TBLCARGIRHAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLCEKGIRIS AS CEK ON CEK.IND=HRK.BELGELINK WHERE HR.IPTAL=0 AND IZAHAT=4 AND HRK.STATUS=27";
                         __evraktipi = "1EA79E85-F85A-41FD-BA30-334BCF9ADA18";
                         break;
                     default:
@@ -5000,6 +5097,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
         void CariBelgeHareketAktarma(string firma, string donem, string BelgeTipi)
         {
+            if (chkHizliTopluSql != null && chkHizliTopluSql.Checked && (rbAktarimServis == null || !rbAktarimServis.Checked)) { CariBordroTopluSqlBatch(firma, donem); return; }
 
             string __forzabelgetipih;
             string BelgeTipi1;
@@ -5019,7 +5117,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 String strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
                 String vade = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
 
-                __hareketkodu = "select  CAST(CONVERT(NVARCHAR(10), TARIH, 102) + '  ' + CONVERT(NVARCHAR(10), max(SIRALAMATARIHI), 108) AS DATETIME) AS TARIH	,'' as FIRMAKODU,'' as FIRMAADI	,0 as IND	,0  AS FIRMANO	,IZAHAT	,EVRAKNO	,SUM(BORC + ALACAK) AS TUTAR	,LN	,HR.PARABIRIMI	,KUR	,GETDATE() AS SIRALAMATARIHI	,ISNULL(OZELKOD1, '') AS K1	,ISNULL(OZELKOD2, '') AS K2	,ISNULL(OZELKOD3, '') AS K3	,ISNULL(OZELKOD, '') AS K4	,ISNULL(OZELKOD5, '') AS K5	,ISNULL(OZELKOD6, '') AS K6	,ISNULL(OZELKOD7, '') AS K7	,ISNULL(OZELKOD8, '') AS K8	,ISNULL(CAST(ALTNOT AS nvarchar(1000)), '') AS ALTNOT,SUM(BORC + ALACAK)/ISNULL(NULLIF(KUR,0),1) AS DTUTAR,(SELECT TOP 1 BASLIKKURU FROM " + firma + donem + "TBLCARIGENELHAREKET WHERE BELGEIND=HR.LN AND BELGEIZAHAT=HR.IZAHAT) AS BKUR,(SELECT TOP 1 BASLIKPARABIRIMI FROM " + firma + donem + "TBLCARIGENELHAREKET WHERE BELGEIND=HR.LN AND BELGEIZAHAT=HR.IZAHAT) AS BPARABIRIMI,	SUM(BORC + ALACAK)+(SELECT TOP 1 BASLIKKURU FROM " + firma + donem + "TBLCARIGENELHAREKET WHERE BELGEIND=HR.LN AND BELGEIZAHAT=HR.IZAHAT) AS DBTUTAR from " + firma + donem + "TBLCARIHAREKETLERI AS HR LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO WHERE len(OZELKOD1)>0 and len(OZELKOD2)>0 and ISNULL(KUR,0)<>0 AND IZAHAT IN (11,12,13,14,83,84,126,18,19) AND HR.FIRMANO>99 AND HR.TARIH>='" + strStartDate + "' AND ISNULL(FORZA,0)=0 GROUP BY HR.TARIH,HR.IZAHAT,HR.EVRAKNO,HR.LN,HR.PARABIRIMI,HR.KUR,HR.OZELKOD1,HR.OZELKOD2,HR.OZELKOD3,HR.OZELKOD5,HR.OZELKOD6,HR.OZELKOD,HR.OZELKOD7,HR.OZELKOD8,ISNULL(CAST(ALTNOT AS nvarchar(1000)), '')  ORDER BY HR.TARIH";
+                __hareketkodu = "select  CAST(CONVERT(NVARCHAR(10), TARIH, 102) + '  ' + CONVERT(NVARCHAR(10), max(SIRALAMATARIHI), 108) AS DATETIME) AS TARIH	,'' as FIRMAKODU,'' as FIRMAADI	,0 as IND	,0  AS FIRMANO	,IZAHAT	,EVRAKNO	,SUM(BORC + ALACAK) AS TUTAR	,LN	,HR.PARABIRIMI	,KUR	,GETDATE() AS SIRALAMATARIHI	,ISNULL(OZELKOD1, '') AS K1	,ISNULL(OZELKOD2, '') AS K2	,ISNULL(OZELKOD3, '') AS K3	,ISNULL(OZELKOD, '') AS K4	,ISNULL(OZELKOD5, '') AS K5	,ISNULL(OZELKOD6, '') AS K6	,ISNULL(OZELKOD7, '') AS K7	,ISNULL(OZELKOD8, '') AS K8	,ISNULL(CAST(ALTNOT AS nvarchar(1000)), '') AS ALTNOT,SUM(BORC + ALACAK)/ISNULL(NULLIF(KUR,0),1) AS DTUTAR,(SELECT TOP 1 BASLIKKURU FROM " + firma + donem + "TBLCARIGENELHAREKET WHERE BELGEIND=HR.LN AND BELGEIZAHAT=HR.IZAHAT) AS BKUR,(SELECT TOP 1 BASLIKPARABIRIMI FROM " + firma + donem + "TBLCARIGENELHAREKET WHERE BELGEIND=HR.LN AND BELGEIZAHAT=HR.IZAHAT) AS BPARABIRIMI,	SUM(BORC + ALACAK)+(SELECT TOP 1 BASLIKKURU FROM " + firma + donem + "TBLCARIGENELHAREKET WHERE BELGEIND=HR.LN AND BELGEIZAHAT=HR.IZAHAT) AS DBTUTAR from " + firma + donem + "TBLCARIHAREKETLERI AS HR LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO WHERE ISNULL(KUR,0)<>0 AND IZAHAT IN (11,12,13,14,83,84,126,18,19) AND HR.FIRMANO>0 AND HR.TARIH>='" + strStartDate + "' AND ISNULL(FORZA,0)=0 GROUP BY HR.TARIH,HR.IZAHAT,HR.EVRAKNO,HR.LN,HR.PARABIRIMI,HR.KUR,HR.OZELKOD1,HR.OZELKOD2,HR.OZELKOD3,HR.OZELKOD5,HR.OZELKOD6,HR.OZELKOD,HR.OZELKOD7,HR.OZELKOD8,ISNULL(CAST(ALTNOT AS nvarchar(1000)), '')  ORDER BY HR.TARIH";
                 WriteLog(__hareketkodu, "CariBelgeHareketAktarma");
                 DataTable dth = SqlIslemleri.VerileriTabloyaDoldur(__hareketkodu);
                 TirnakKacir(dth);
@@ -5036,7 +5134,9 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
 
                     __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches  where NAME='" + CariBelgeAktarimHareketRootClass.Succes[q].K1 + "' AND  Status=1");
+                    if (string.IsNullOrEmpty(__subeind)) __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches where Status=1");
                     __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Cashiers where NAME='" + CariBelgeAktarimHareketRootClass.Succes[q].K2 + "' AND Status=1");
+                    if (string.IsNullOrEmpty(__kasaind)) __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Cashiers where Status=1");
 
                     switch (CariBelgeAktarimHareketRootClass.Succes[q].PARABIRIMI)
                     {
@@ -5098,7 +5198,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
                     __newid = SqlIslemleri.TekVeriOku("select NEWID()");
                     _caribelgeind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Customers] WHERE  [CustomerNumber]='" + CariBelgeAktarimHareketRootClass.Succes[q].FIRMAKODU + "'");
-                    _kod = ("INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[Description1],[Description2]) SELECT '" + __forzabelgetipi + "','" + CariBelgeAktarimHareketRootClass.Succes[q].EVRAKNO + "','" + strStartDate + "','00000000-0000-0000-0000-000000000000','" + __userind + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K1 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K2 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K3 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K4 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].LN + "','" + __firmaind + "','" + __subeind + "','" + CariBelgeAktarimHareketRootClass.Succes[q].TUTAR.ToString().Replace(",", ".") + "','" + __bparabirimi + "','" + CariBelgeAktarimHareketRootClass.Succes[q].DTUTAR.ToString().Replace(",", ".") + "','" + CariBelgeAktarimHareketRootClass.Succes[q].BKUR.ToString().Replace(",", ".") + "',NULL,NULL,NULL," + __IsWriteToCustomer + ",'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'" + CariBelgeAktarimHareketRootClass.Succes[q].ALTNOT.Replace("'","") + "',''");
+                    _kod = ("INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[Description1],[Description2]) SELECT '" + __forzabelgetipi + "','" + CariBelgeAktarimHareketRootClass.Succes[q].EVRAKNO + "','" + strStartDate + "','00000000-0000-0000-0000-000000000000','" + __userind + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K1 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K2 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K3 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].K4 + "','" + CariBelgeAktarimHareketRootClass.Succes[q].LN + "','" + __firmaind + "','" + __subeind + "','" + CariBelgeAktarimHareketRootClass.Succes[q].TUTAR.ToString().Replace(",", ".") + "','" + __bparabirimi + "','" + CariBelgeAktarimHareketRootClass.Succes[q].DTUTAR.ToString().Replace(",", ".") + "','" + CariBelgeAktarimHareketRootClass.Succes[q].BKUR.ToString().Replace(",", ".") + "',NULL,NULL,NULL," + __IsWriteToCustomer + ",'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'" + CariBelgeAktarimHareketRootClass.Succes[q].ALTNOT.Replace("'", "") + "',''");
                     WriteLog(_kod, "CariBelgeHareketAktarma");
                     SqlIslemleri.InsertUpdateDeleteYap(_kod);
                     __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1  Id FROM " + comboBox1.Text + "..Payments Order By CreatedAt desc");
@@ -5126,54 +5226,54 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                         {
                             case "1":
                                 BelgeTipi1 = "1";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'NAKIT' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE  HRK.VADE IS NOT  NULL AND  HR.IPTAL=0 AND IZAHAT=1  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'NAKIT' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE  HRK.VADE IS NOT  NULL AND  HR.IPTAL=0 AND IZAHAT=1  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
                                 __hareketacikla = "Nakit";
                                 break;
                             case "6":
                                 BelgeTipi1 = "6";
                                 __hareketacikla = "Virman";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,CAR1.FIRMAKODU AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR1 ON CAR1.IND=HRK.PORTNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=6  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,CAR1.FIRMAKODU AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR1 ON CAR1.IND=HRK.PORTNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=6  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
 
                                 break;
                             case "10":
                                 BelgeTipi1 = "6";
                                 __hareketacikla = "Hediye/Çeki";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'NAKIT' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=10  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'NAKIT' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=10  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
                                 break;
 
                             case "11":
                                 BelgeTipi1 = "6";
                                 __hareketacikla = "Dekont";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'NAKIT' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=11  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'NAKIT' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO  WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=11  AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
                                 break;
                             case "9":
                                 BelgeTipi1 = "5";
                                 __hareketacikla = "Havale";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HRK.FIRMANO  LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HR.BANKANO WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=9 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HRK.FIRMANO  LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HR.BANKANO WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=9 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
                                 break;
                             case "13":
 
-                                BelgeTipi1 = "4";
+                                BelgeTipi1 = "25";
                                 __hareketacikla = "SahsiVisa";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HRK.FIRMANO  LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HR.BANKANO WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=13 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,HRK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HRK.FIRMANO  LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HR.BANKANO WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=13 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + " ";
                                 __evraktipi = "1EA79E85-F85A-41FD-BA30-334BCF9ADA18";
                                 break;
                             case "2":
                                 BelgeTipi1 = "2";
                                 __hareketacikla = "Cek";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,CEK.KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,CEK.BANKAHESAPNO,CEK.KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLCEK" + _tabloadigiris + " AS CEK ON CEK.IND=HRK.BELGELINK WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=2 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + "";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,CEK.KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,CEK.BANKAHESAPNO,CEK.KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLCEK" + _tabloadigiris + " AS CEK ON CEK.IND=HRK.BELGELINK WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=2 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + "";
                                 __evraktipi = "6B400CF3-D1AE-4CCC-B27D-08DA9D3F6938";
                                 break;
                             case "3":
                                 BelgeTipi1 = "3";
                                 __hareketacikla = "Senet";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,CEK.KESIDEEDEN, HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'SENET' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,CEK.SEHIR AS  KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLSENET" + _tabloadigiris + " AS CEK ON CEK.IND=HRK.BELGELINK WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=3 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + "";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,CEK.KESIDEEDEN, HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,'SENET' AS KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,CEK.SEHIR AS  KESIDEYERI,CEK.BELGENO,CEK.TAKIPNO,HRK.STATUS,HRK.BELGELINK FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLSENET" + _tabloadigiris + " AS CEK ON CEK.IND=HRK.BELGELINK WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=3 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + "";
                                 __evraktipi = "6B400CF3-D1AE-4CCC-B27D-08DA9D3F6938";
                                 break;
                             case "4":
                                 BelgeTipi1 = "4";
                                 __hareketacikla = "Visa";
-                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,HRK.KUR,HRK.PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,CEK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK  FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLVISA" + _tabloadigiris + " AS CEK ON CEK.IND=HRK.BELGELINK WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=4 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + "";
+                                _sqlkodu = "SELECT ISNULL(CAST(HRK.ACIKLAMA AS NVARCHAR(4000)),'') AS ACIKLAMA,CAR.FIRMAADI,'' AS KESIDEEDEN,HR.IND,HR.TARIH,HRK.VADE,CAR.FIRMAKODU,BAN.KOD,HRK.TUTAR/ISNULL(NULLIF(HRK.KUR,0),1) AS DTUTAR,HRK.TUTAR,ISNULL(NULLIF(HR.KUR,0),HRK.KUR) AS KUR,ISNULL(NULLIF(HR.PARABIRIMI,''),HRK.PARABIRIMI) AS PARABIRIMI,'' AS BANKAHESAPNO,'' AS KESIDEYERI,CEK.BELGENO,'' AS TAKIPNO,HRK.STATUS,HRK.BELGELINK  FROM " + firma + donem + _tabloadi + "BASLIK AS HR LEFT JOIN " + firma + donem + _tabloadi + "HAREKET AS HRK ON HR.IND=hRK.EVRAKNO LEFT JOIN " + firma + "TBLCARI AS CAR ON CAR.IND=HR.FIRMANO LEFT JOIN " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HRK.BANKANO LEFT JOIN " + firma + donem + "TBLVISA" + _tabloadigiris + " AS CEK ON CEK.IND=HRK.BELGELINK WHERE HRK.VADE IS NOT  NULL AND HR.IPTAL=0 AND IZAHAT=4 AND HRK.IND=" + CariBelgeAktarimHareketRootClassBelge.Succes[w].IND + "";
                                 __evraktipi = "1EA79E85-F85A-41FD-BA30-334BCF9ADA18";
                                 break;
                             default:
@@ -5415,6 +5515,54 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                     SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + firma + donem + "TBLCARIHAREKETLERI SET FORZA=1 WHERE IZAHAT='" + CariBelgeAktarimHareketRootClass.Succes[q].IZAHAT + "' AND LN='" + CariBelgeAktarimHareketRootClass.Succes[q].LN + "'");
 
                 }
+                // IZAHAT=136 (Serbest Meslek / Hizmet) cari hareketlerini Alacak/Borc Dekontu olarak aktar
+                try
+                {
+                    string _sql136 = "SELECT H.IND, H.TARIH, H.EVRAKNO, C.FIRMAKODU, ISNULL(H.BORC,0) AS BORC, ISNULL(H.ALACAK,0) AS ALACAK, ISNULL(NULLIF(H.PARABIRIMI,''),'TL') AS PARABIRIMI, ISNULL(NULLIF(H.KUR,0),1) AS KUR " +
+                                     "FROM " + comboBox2.Text + ".." + firma + donem + "TBLCARIHAREKETLERI H " +
+                                     "INNER JOIN " + comboBox2.Text + ".." + firma + "TBLCARI C ON C.IND=H.FIRMANO " +
+                                     "WHERE H.IZAHAT=136 AND H.TARIH>='" + strStartDate + "' AND ISNULL(H.FORZA,0)=0 AND (ISNULL(H.BORC,0)+ISNULL(H.ALACAK,0))>0";
+                    DataTable _dt136 = SqlIslemleri.VerileriTabloyaDoldur(_sql136);
+                    if (_dt136 != null && _dt136.Rows.Count > 0)
+                    {
+                        string _defBranch136 = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches WHERE Status=1");
+                        string _defCash136 = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Cashiers WHERE Status=1");
+                        string _docTypeAlacak = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM " + comboBox1.Text + "..DocumentTypes WHERE Name LIKE '%Alacak Dekont%' OR Name LIKE '%Giriş Bordro%'");
+                        string _docTypeBorc = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM " + comboBox1.Text + "..DocumentTypes WHERE Name LIKE '%Borç Dekont%' OR Name LIKE '%Çıkış Bordro%'");
+                        foreach (DataRow r136 in _dt136.Rows)
+                        {
+                            string _fk136 = Convert.ToString(r136["FIRMAKODU"]).Replace("'", "").Trim();
+                            string _custId136 = SqlIslemleri.TekVeriOku("SELECT MAX(Id) FROM " + comboBox1.Text + "..Customers WHERE CustomerNumber='" + _fk136 + "'");
+                            if (string.IsNullOrEmpty(_custId136)) continue;
+                            decimal _borc136 = Convert.ToDecimal(r136["BORC"]);
+                            decimal _alacak136 = Convert.ToDecimal(r136["ALACAK"]);
+                            decimal _tutar136 = _alacak136 > 0 ? _alacak136 : _borc136;
+                            decimal _kur136 = Convert.ToDecimal(r136["KUR"]);
+                            if (_kur136 <= 0) _kur136 = 1;
+                            string _dtId136 = _alacak136 > 0 ? _docTypeAlacak : _docTypeBorc;
+                            if (string.IsNullOrEmpty(_dtId136)) continue;
+                            string _evrak136 = Convert.ToString(r136["EVRAKNO"]).Replace("'", "").Trim();
+                            string _tarih136 = Convert.ToDateTime(r136["TARIH"]).ToString("yyyy-MM-dd HH:mm:ss");
+                            string _pbStr136 = Convert.ToString(r136["PARABIRIMI"]).Trim();
+                            string _pbName136 = _pbStr136 == "$" ? "USD" : (_pbStr136 == "€" ? "EUR" : "TRY");
+                            string _pbId136 = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM " + comboBox1.Text + "..CurrencyUnits WHERE Name='" + _pbName136 + "'");
+                            string _var136 = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox1.Text + "..Payments P INNER JOIN " + comboBox1.Text + "..PaymentDetails PD ON PD.PaymentId=P.Id WHERE P.Status=1 AND PD.Status=1 AND P.SpecialCode5='IZ136_" + r136["IND"] + "'");
+                            if (_var136 != "0") continue;
+                            string _tStr = _tutar136.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                            string _kStr = _kur136.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                            string _dtStr = (_tutar136 / _kur136).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                            SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[Description1],[Description2]) SELECT '" + _dtId136 + "','" + _evrak136 + "','" + _tarih136 + "','00000000-0000-0000-0000-000000000000','" + __userind + "','','','','','IZ136_" + r136["IND"] + "','" + __firmaind + "','" + _defBranch136 + "'," + _tStr + ",'" + _pbId136 + "'," + _dtStr + "," + _kStr + ",NULL,NULL,NULL,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'IZAHAT 136',''");
+                            string _payId136 = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM " + comboBox1.Text + "..Payments ORDER BY CreatedAt DESC");
+                            if (!string.IsNullOrEmpty(_payId136))
+                            {
+                                SqlIslemleri.InsertUpdateDeleteYap("INSERT INTO [" + comboBox1.Text + "]..[PaymentDetails] ([PaymentId],[Description1],[Description2],[Amount],[CurrencyUnitId],[CurrencyUnitAmount],[ReportCurrencyUnitId],[ReportCurrencyUnitAmount],[CurrencyUnitRate],[ReportCurrencyUnitRate],[ProjectId],[CashierId],[CustomerId],[CustomerName],[PaymentType],[TrackKey],[MaturityDate],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status],[BankAccountId],[BankCardContractDetailId]) SELECT '" + _payId136 + "','IZAHAT 136','Serbest Meslek / Hizmet'," + _tStr + ",'" + _pbId136 + "'," + _dtStr + ",'00000000-0000-0000-0000-000000000000'," + _dtStr + "," + _kStr + "," + _kStr + ",'00000000-0000-0000-0000-000000000000','" + _defCash136 + "','" + _custId136 + "','" + _fk136 + "',1,'00000000-0000-0000-0000-000000000000','" + _tarih136 + "','" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1,'00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000'");
+                                SqlIslemleri.InsertUpdateDeleteYap("UPDATE " + comboBox2.Text + ".." + firma + donem + "TBLCARIHAREKETLERI SET FORZA=1 WHERE IND=" + r136["IND"]);
+                            }
+                        }
+                    }
+                }
+                catch { }
+
                 WriteLog(_kod, "CariBelgeHareketAktarma");
 
             }
@@ -5509,8 +5657,9 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
                 string __Input = "1";
                 String strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
-                string _sqlkodu = "select HR.BELGEIND,HR.IND,BAN.KOD,BAN.ADI,HR.TARIH,HR.BORC+HR.ALACAK AS TUTAR,(HR.BORC+HR.ALACAK)/ISNULL(HR.KUR,1) AS DTUTAR,HR.BELGEIZAHAT,HR.ISLEMIZAHAT,(SELECT TOP 1 EVRAKNO FROM " + firma + donem + "TBLBANKAHAREKETLERI WHERE LN=HR.BELGEIND AND IZAHAT=HR.BELGEIZAHAT) AS EVRAKNO,OZELKOD1,OZELKOD2,ACIKLAMA,HR.PARABIRIMI,ISNULL(HR.KUR,1) AS KUR,HR.BORC,HR.ALACAK,dbo.IZAHATTOSTR(HR.BELGEIZAHAT) AS BELGETIPIACIKLAMA from " + firma + donem + "TBLBANKAGENELHAREKET    AS HR LEFT JOIN  " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HR.BANKANO  WHERE HR.TARIH>='" + strStartDate + "' AND BELGEIZAHAT IN (76,79,80,72,73,113,114,81,82,74)  and ISNULL(FORZA,0)=0  and HR.BELGEIND IS NOT NULL";
+                string _sqlkodu = "select HR.BELGEIND,HR.IND,BAN.KOD,BAN.ADI,HR.TARIH,HR.BORC+HR.ALACAK AS TUTAR,(HR.BORC+HR.ALACAK)/ISNULL(NULLIF(HR.KUR,0),1) AS DTUTAR,HR.BELGEIZAHAT,HR.ISLEMIZAHAT,(SELECT TOP 1 EVRAKNO FROM " + firma + donem + "TBLBANKAHAREKETLERI WHERE LN=HR.BELGEIND AND IZAHAT=HR.BELGEIZAHAT) AS EVRAKNO,OZELKOD1,OZELKOD2,ACIKLAMA,HR.PARABIRIMI,ISNULL(NULLIF(HR.KUR,0),1) AS KUR,HR.BORC,HR.ALACAK,dbo.IZAHATTOSTR(HR.BELGEIZAHAT) AS BELGETIPIACIKLAMA from " + firma + donem + "TBLBANKAGENELHAREKET    AS HR LEFT JOIN  " + firma + "TBLBANKALAR AS BAN ON BAN.IND=HR.BANKANO  WHERE HR.TARIH>='" + strStartDate + "' AND BELGEIZAHAT IN (70,71,72,73,74,75,76,79,80,81,82,113,114)  and ISNULL(FORZA,0)=0  and HR.BELGEIND IS NOT NULL";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
+                if (dt == null || dt.Rows.Count == 0) return;
                 TirnakKacir(dt);
                 string jsonString = JsonConvert.SerializeObject(dt);
                 jsonString = jsonString.ToString();
@@ -5520,14 +5669,15 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 progressBar1.Maximum = CariDevirRootClass.Succes.Count();
                 for (int i = 0; i < CariDevirRootClass.Succes.Count(); i++)
                 {
-
+                    try
+                    {
 
                     /*    __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches  where NAME='" + CariDevirRootClass.Succes[i].OZELKOD1 + "' AND  Status=1");
                         __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Cashiers where NAME='" + CariDevirRootClass.Succes[i].OZELKOD2+ "' AND Status=1");
 
                       */
                     progressBar1.Value = i;
-                    strStartDate = Convert.ToDateTime(CariDevirRootClass.Succes[i].TARIH).ToString("yyyy-MM-dd");
+                    strStartDate = Convert.ToDateTime(CariDevirRootClass.Succes[i].TARIH).ToString("yyyy-MM-dd"); string _bhPb = (CariDevirRootClass.Succes[i].PARABIRIMI ?? "").Trim(); string _bhPbName = _bhPb == "$" ? "USD" : (_bhPb == "€" ? "EUR" : "TRY"); __parabirimi = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM " + comboBox1.Text + "..CurrencyUnits WHERE Name='" + _bhPbName + "'");
 
                     _ks = SqlIslemleri.TekVeriOku("SELECT COUNT(Id) FROM " + comboBox1.Text + "..[BankAccounts] WHERE  [BankAccountName]='" + CariDevirRootClass.Succes[i].KOD + "'");
                     switch (_ks)
@@ -5614,7 +5764,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                             }
 
 
-                            _belgekontrol = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox1.Text + "..Payments WHERE Status=1 and  DocumentTypeId='" + __caridevirgiris + "'  and PayNumber='" + CariDevirRootClass.Succes[i].EVRAKNO + "' AND  CONVERT(nvarchar(10),date,102)='" + Convert.ToDateTime(strStartDate).ToString("yyyy.MM.dd") + "'");
+                            _belgekontrol = SqlIslemleri.TekVeriOku("SELECT COUNT(*) FROM " + comboBox1.Text + "..Payments WHERE Status=1 and  DocumentTypeId='" + __caridevirgiris + "'  and (SpecialCode5='BH_" + CariDevirRootClass.Succes[i].IND + "' OR (SpecialCode5='" + CariDevirRootClass.Succes[i].BELGEIND + "' AND CONVERT(nvarchar(10),date,102)='" + Convert.ToDateTime(strStartDate).ToString("yyyy.MM.dd") + "' AND ABS(GrandTotal-ABS(" + CariDevirRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "))<0.01))");
 
 
                             if (_belgekontrol != "0")
@@ -5626,7 +5776,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                             }
 
                             _ks = SqlIslemleri.TekVeriOku("SELECT Max(Id)  FROM " + comboBox1.Text + "..[BankAccounts] WHERE  [BankAccountName]='" + CariDevirRootClass.Succes[i].KOD + "'");
-                            _kod = ("INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT '" + __caridevirgiris + "','" + CariDevirRootClass.Succes[i].EVRAKNO + "','" + strStartDate + "','00000000-0000-0000-0000-000000000000','" + __userind + "','Devir','" + CariDevirRootClass.Succes[i].OZELKOD1 + "','" + CariDevirRootClass.Succes[i].OZELKOD2 + "','','" + CariDevirRootClass.Succes[i].BELGEIND + "','" + __firmaind + "','" + __subeind + "','" + CariDevirRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "','" + __parabirimi + "','" + CariDevirRootClass.Succes[i].DTUTAR.ToString().Replace(",", ".") + "','" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',NULL,NULL,NULL,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1");
+                            _kod = ("INSERT INTO [" + comboBox1.Text + "]..[Payments] ([DocumentTypeId],[PayNumber],[Date],[DocumentKindId],[UserId],[SpecialCode1],[SpecialCode2],[SpecialCode3],[SpecialCode4],[SpecialCode5],[BusinessId],[BranchId],[GrandTotal],[CurrencyUnitId],[CurrencyUnitAmount],[CurrencyUnitRate],[IsLocked],[DocumentId],[PaymentId],[IsWriteToCustomer],[CreatedUserId],[CreatedAt],[UpdatedUserId],[UpdatedAt],[Status]) SELECT '" + __caridevirgiris + "','" + CariDevirRootClass.Succes[i].EVRAKNO + "','" + strStartDate + "','00000000-0000-0000-0000-000000000000','" + __userind + "','Devir','" + CariDevirRootClass.Succes[i].OZELKOD1 + "','" + CariDevirRootClass.Succes[i].OZELKOD2 + "','','BH_" + CariDevirRootClass.Succes[i].IND + "','" + __firmaind + "','" + __subeind + "','" + CariDevirRootClass.Succes[i].TUTAR.ToString().Replace(",", ".") + "','" + __parabirimi + "','" + CariDevirRootClass.Succes[i].DTUTAR.ToString().Replace(",", ".") + "','" + CariDevirRootClass.Succes[i].KUR.ToString().Replace(",", ".") + "',NULL,NULL,NULL,1,'" + _forzakullaniciind + "',GETDATE(),'" + _forzakullaniciind + "',GETDATE(),1");
                             WriteLog(_kod, "BankaHareket");
                             SqlIslemleri.InsertUpdateDeleteYap(_kod);
                             __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1  Id FROM " + comboBox1.Text + "..Payments Order By CreatedAt desc");
@@ -5640,6 +5790,12 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                             WriteLog(_kod, "BankaHareket");
 
                             break;
+                    }
+                    }
+                    catch (Exception rowEx)
+                    {
+                        WriteLog("Satır atlandı (IND=" + CariDevirRootClass.Succes[i].IND + "): " + rowEx.Message, "BankaHareket");
+                        LogEkle("  ⚠️ [Banka Hareketi] Satır atlandı (IND=" + CariDevirRootClass.Succes[i].IND + "): " + rowEx.Message, Color.FromArgb(217, 119, 6), true);
                     }
 
                 }
@@ -5670,44 +5826,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 progressBar1.Maximum = TanimRootClass.Succes.Count();
                 if (rbAktarimServis != null && rbAktarimServis.Checked)
                 {
-                    int basarili = 0;
-                    int hatali = 0;
-                    for (int j = 0; j < TanimRootClass.Succes.Count(); j++)
-                    {
-                        progressBar1.Value = j;
-                        string fKodu = TanimRootClass.Succes[j].KOD;
-                        string fAdi = TanimRootClass.Succes[j].DEPOADI;
-
-                        var apiRes = ForzaApiClient.Instance.AddBusiness(fAdi ?? fKodu, fKodu);
-                        if (apiRes.Success)
-                        {
-                            basarili++;
-                            LogEkle(string.Format("  ✅ [API] Firma aktarıldı: {0} - {1}", fKodu, fAdi), Color.FromArgb(22, 101, 52));
-                            WriteLog(string.Format("API Firma: {0} ({1} ms)", fKodu, apiRes.ElapsedMilliseconds), "firmaLog");
-                        }
-                        else
-                        {
-                            hatali++;
-                            LogEkle(string.Format("  ⚠️ [API] Firma aktarım hatası: {0} (HTTP {1}) - {2}", fKodu, apiRes.StatusCode, apiRes.ErrorMessage ?? apiRes.ResponseBody), Color.FromArgb(185, 28, 28));
-                        }
-                    }
-
-                    if (hatali > 0 && basarili == 0)
-                    {
-                        if (!_hataliAdimlar.Contains("firmalar"))
-                            _hataliAdimlar.Add("firmalar");
-                        LogEkle(string.Format("⛔ [API] Firma aktarımı başarısız! {0} adet firma aktarılamadı.", hatali), Color.FromArgb(220, 38, 38), true);
-                    }
-                    else if (hatali > 0)
-                    {
-                        if (!_hataliAdimlar.Contains("firmalar"))
-                            _hataliAdimlar.Add("firmalar");
-                        LogEkle(string.Format("⚠️ [API] Firma aktarımı kısmi tamamlandı: {0} başarılı, {1} hatalı.", basarili, hatali), Color.FromArgb(234, 88, 12), true);
-                    }
-                    else
-                    {
-                        LogEkle(string.Format("🎉 [API] Tüm firmalar başarıyla aktarıldı ({0} adet).", basarili), Color.FromArgb(22, 101, 52), true);
-                    }
+                    ApiAktarimSonuc firmaSonuc = ApiAktarimciOlustur().FirmaAktar(dt);
+                    ApiAdimSonucu("firmalar", "Firma", firmaSonuc);
                     return;
                 }
 
@@ -5776,43 +5896,70 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
         {
             __cekdurum = "0";
             string[] words;
-            words = this.comboBox3.Text.Split('|');
             DataTable dt1;
-
-            switch (this.checkBox2.Checked)
-            {
-                case true:
-                    dt1 = SqlIslemleri.VerileriTabloyaDoldur("USE " + this.comboBox2.Text + " SELECT  HR.KOD+'|'+CAST(DONEM.DONEM AS nvarchar(100)) AS ACIKLAMA,DONEM.IND  FROM TBLFIRMA AS HR  LEFT JOIN TBLDONEM AS DONEM ON DONEM.FIND=HR.IND WHERE DONEM='2024' ORDER BY KOD");
-                    VeriBaglayici.ComboBoxDoldur(comboBox3, dt1, "ACIKLAMA", "IND");
-                    this.checkBox1.Checked = true;
-                    break;
-                default:
-
-                    dt1 = SqlIslemleri.VerileriTabloyaDoldur("USE " + this.comboBox2.Text + " SELECT  HR.KOD+'|'+CAST(DONEM.DONEM AS nvarchar(100)) AS ACIKLAMA,DONEM.IND  FROM TBLFIRMA AS HR  LEFT JOIN TBLDONEM AS DONEM ON DONEM.FIND=HR.IND WHERE KOD='" + words[0].ToString() + "' AND DONEM='" + words[1].ToString() + "' ORDER BY KOD");
-                    VeriBaglayici.ComboBoxDoldur(comboBox3, dt1, "ACIKLAMA", "IND");
-                    this.checkBox1.Checked = false;
-
-                    break;
-            }
-
-
-
-
             int test = -1;
 
             try
             {
-
-
-
-                switch (comboBox3.Text)
+                string vegaDbAdi = (this.comboBox2.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(vegaDbAdi))
                 {
-                    case "":
-                        MessageBox.Show("Lütfen firma Seçiniz.", "Forza Aktarim", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("Lütfen önce Arctos / A5 (Vega) veritabanını seçiniz.", "Vega DB Seçimi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (!_otomatikAktarimModu)
+                {
+                    string udlDb = SqlAyarForm.AktifUdlVeritabani();
+                    if (!string.IsNullOrEmpty(udlDb) && !string.Equals(udlDb, vegaDbAdi, StringComparison.OrdinalIgnoreCase))
+                    {
+                        DialogResult dbUyari = MessageBox.Show(this,
+                            string.Format("DİKKAT: Veritabanı uyuşmazlığı tespit edildi!\r\n\r\nSQL Bağlantı Ayarları (UDL):  [{0}]\r\nEkranda Seçili Arctos/A5 Db:  [{1}]\r\n\r\nFarklı veritabanları seçili olduğu için aktarımda hata veya yanlış veri oluşabilir.\r\nYine de devam etmek istiyor musunuz?", udlDb, vegaDbAdi),
+                            "Veritabanı Uyuşmazlığı Uyarısı",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Warning,
+                            MessageBoxDefaultButton.Button2);
+                        if (dbUyari != DialogResult.Yes)
+                        {
+                            test = 0;
+                            return;
+                        }
+                    }
+                }
+
+                if (!this.checkBox2.Checked)
+                {
+                    string secilenDonemMetni = (this.comboBox3.Text ?? "").Trim();
+                    if (string.IsNullOrEmpty(secilenDonemMetni) || !secilenDonemMetni.Contains("|"))
+                    {
+                        MessageBox.Show("Lütfen önce Vega Firma ve Dönemi seçiniz ('Firma Seç' butonuna tıklayınız).", "Vega Dönem Seçimi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         test = 0;
                         return;
-                    default:
-                        break;
+                    }
+                    words = secilenDonemMetni.Split('|');
+                    if (words.Length < 2 || string.IsNullOrEmpty(words[0].Trim()) || string.IsNullOrEmpty(words[1].Trim()))
+                    {
+                        MessageBox.Show("Geçerli bir Vega Firma ve Dönem seçiniz (Örn: FIRMA|2026).", "Vega Dönem Seçimi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        test = 0;
+                        return;
+                    }
+
+                    dt1 = SqlIslemleri.VerileriTabloyaDoldur("USE [" + vegaDbAdi + "] SELECT HR.KOD+'|'+CAST(DONEM.DONEM AS nvarchar(100)) AS ACIKLAMA,DONEM.IND FROM TBLFIRMA AS HR LEFT JOIN TBLDONEM AS DONEM ON DONEM.FIND=HR.IND WHERE KOD='" + words[0].Trim() + "' AND DONEM='" + words[1].Trim() + "' ORDER BY KOD");
+                    VeriBaglayici.ComboBoxDoldur(comboBox3, dt1, "ACIKLAMA", "IND");
+                }
+                else
+                {
+                    string aktifYil = this.dateTimePicker1.Value.Year.ToString();
+                    dt1 = SqlIslemleri.VerileriTabloyaDoldur("USE [" + vegaDbAdi + "] SELECT HR.KOD+'|'+CAST(DONEM.DONEM AS nvarchar(100)) AS ACIKLAMA,DONEM.IND FROM TBLFIRMA AS HR LEFT JOIN TBLDONEM AS DONEM ON DONEM.FIND=HR.IND WHERE DONEM='" + aktifYil + "' ORDER BY KOD");
+                    VeriBaglayici.ComboBoxDoldur(comboBox3, dt1, "ACIKLAMA", "IND");
+                    this.checkBox1.Checked = true;
+                    words = (this.comboBox3.Text ?? "").Split('|');
+                }
+
+                if (string.IsNullOrEmpty(comboBox3.Text) || !comboBox3.Text.Contains("|"))
+                {
+                    MessageBox.Show("Seçilen kriterlere uygun Vega firma/dönem bulunamadı. Lütfen 'Vega Dönem' listesinden geçerli bir dönem seçiniz.", "Forza Aktarım", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    test = 0;
+                    return;
                 }
 
 
@@ -5830,31 +5977,32 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                         break;
                 }
 
+                if (checkedListBox1.CheckedItems.Count == 0)
+                {
+                    MessageBox.Show("Lütfen aktarılacak en az bir modül seçiniz.", "Modül Seçimi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 // ==============================================================
-                // ⚡ AKTARIM YÖNTEMİ SEÇENEK SORMA (Web Servis / Doğrudan SQL)
+                // ⚡ AKTARIM YÖNTEMİ VE BAŞLATMA ONAYI
                 // ==============================================================
                 bool servisAktarimi = (rbAktarimServis != null && rbAktarimServis.Checked);
-                using (var secimForm = new AktarimYontemiSecimForm(servisAktarimi))
-                {
-                    var dr = secimForm.ShowDialog(this);
-                    if (dr == DialogResult.Cancel)
-                    {
-                        LogEkle("Aktarım kullanıcı tarafından iptal edildi.", Color.FromArgb(100, 116, 139));
-                        return;
-                    }
-                    servisAktarimi = (dr == DialogResult.Yes);
-                    if (rbAktarimServis != null) rbAktarimServis.Checked = servisAktarimi;
-                    if (rbAktarimSql != null) rbAktarimSql.Checked = !servisAktarimi;
-                    GuncelleAktarimYoluArayuz();
-                }
 
                 if (servisAktarimi)
                 {
+                    if (string.IsNullOrEmpty(comboBox5.Text))
+                    {
+                        MessageBox.Show("Lütfen hedef Forza firmayı seçiniz ('Firma Seç' butonuna tıklayınız).", "Forza Firma Seçimi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
                     if (!ForzaApiClient.Instance.IsAuthenticated)
                     {
                         label8.Text = "Forza API'ye bağlanılıyor...";
                         label8.Refresh();
-                        var logRes = ForzaApiClient.Instance.Login(txtApiUrl.Text, txtApiUser.Text, txtApiPass.Text);
+                        string lUrl = txtApiUrl.Text;
+                        string lUser = txtApiUser.Text;
+                        string lPass = txtApiPass.Text;
+                        var logRes = CalistirApiGorevi(() => ForzaApiClient.Instance.Login(lUrl, lUser, lPass));
                         if (!logRes.Success)
                         {
                             MessageBox.Show(
@@ -5875,11 +6023,50 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                         MessageBox.Show("Lütfen hedef Forza veritabanını seçiniz.", "Forza DB Seçimi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
+                    string forzaSemaKontrol = SqlIslemleri.TekVeriOku("SELECT CASE WHEN OBJECT_ID('[" + comboBox1.Text.Trim() + "].[dbo].[Businesses]', 'U') IS NOT NULL THEN '1' ELSE '0' END");
+                    if (forzaSemaKontrol != "1")
+                    {
+                        MessageBox.Show(string.Format("Seçilen '{0}' veritabanı bir Forza veritabanı değil ('Businesses' tablosu bulunamadı).\r\n\r\nLütfen geçerli bir Forza DB seçiniz veya 'Web Servis (Forza API)' yöntemine geçiniz.", comboBox1.Text), "Geçersiz Forza Veritabanı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
                     if (string.IsNullOrEmpty(comboBox5.Text))
                     {
                         MessageBox.Show("Lütfen hedef Forza firmayı seçiniz.", "Forza Firma Seçimi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
+                }
+
+                List<string> onayModulleri = new List<string>();
+                for (int m = 0; m < checkedListBox1.Items.Count; m++)
+                {
+                    if (checkedListBox1.GetItemChecked(m))
+                        onayModulleri.Add(checkedListBox1.Items[m].ToString());
+                }
+
+                string yontemMetni = servisAktarimi
+                    ? string.Format("Web Servis (Forza API) -> {0}", ForzaApiClient.Instance.BaseUrl)
+                    : string.Format("Doğrudan SQL Insert -> {0}", comboBox1.Text);
+
+                string onayMesaji = string.Format(
+                    "Aşağıdaki bilgilere göre veri aktarımı başlatılacaktır:\r\n\r\n" +
+                    "• Kaynak Vega DB / Dönem : {0}  ({1})\r\n" +
+                    "• Hedef Forza Firma      : {2}\r\n" +
+                    "• Aktarım Yöntemi        : {3}\r\n" +
+                    "• Devir Tarihi           : {4}\r\n" +
+                    "• Seçilen Modüller ({5})  : {6}\r\n\r\n" +
+                    "Aktarımı başlatmak istiyor musunuz?",
+                    comboBox2.Text,
+                    this.checkBox2.Checked ? "Tüm Firmalar" : comboBox3.Text,
+                    comboBox5.Text,
+                    yontemMetni,
+                    dateTimePicker1.Value.ToString("dd.MM.yyyy"),
+                    onayModulleri.Count,
+                    string.Join(", ", onayModulleri.ToArray()));
+
+                if (!_otomatikAktarimModu && MessageBox.Show(this, onayMesaji, "Aktarım Başlatma Onayı", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1) != DialogResult.Yes)
+                {
+                    LogEkle("ℹ️ Aktarım kullanıcı tarafından iptal edildi.", Color.FromArgb(100, 116, 139));
+                    return;
                 }
 
                 if (test == -1)
@@ -5891,6 +6078,9 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                         WriteLog("FirmaAktarim Başladi:" + value, "FirmaAktarim");
 
                         words = this.comboBox3.Text.Split('|');
+                        if (words.Length < 2) continue;
+                        string vegaFirmaKodu = words[0].Trim();
+                        string vegaDonemKodu = words[1].Trim();
                         if (!servisAktarimi)
                         {
                             _türkiyeid = SqlIslemleri.TekVeriOku("select Id from " + comboBox1.Text + "..Countries where Name='Türkiye'");
@@ -5907,8 +6097,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                             _forzakullaniciind = "1";
                             __firmaind = "1";
                         }
-                        firma = SqlIslemleri.TekVeriOku("SELECT IND FROM " + comboBox2.Text + "..TBLFIRMA WHERE KOD='" + words[0].ToString() + "'");
-                        Donem = SqlIslemleri.TekVeriOku("SELECT IND FROM " + comboBox2.Text + "..TBLDONEM WHERE FIND='" + firma + "' AND DONEM='" + words[1].ToString() + "'");
+                        firma = SqlIslemleri.TekVeriOku("SELECT IND FROM " + comboBox2.Text + "..TBLFIRMA WHERE KOD='" + vegaFirmaKodu + "'");
+                        Donem = SqlIslemleri.TekVeriOku("SELECT IND FROM " + comboBox2.Text + "..TBLDONEM WHERE FIND='" + firma + "' AND DONEM='" + vegaDonemKodu + "'");
                         firma = "F0" + firma;
                         switch (Donem.Length)
                         {
@@ -5929,7 +6119,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                         try
                         {
                             string zamanDamgasi = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-                            string firmaKlasorAdi = string.Format("{0}_{1}_{2}", words[0], words.Length > 1 ? words[1] : "", zamanDamgasi).Replace("|", "_").Trim();
+                            string firmaKlasorAdi = string.Format("{0}_{1}_{2}", vegaFirmaKodu, vegaDonemKodu, zamanDamgasi).Replace("|", "_").Trim();
                             _oturumLogKlasoru = Path.Combine(Application.StartupPath, "Loglar", firmaKlasorAdi);
                             if (!Directory.Exists(_oturumLogKlasoru))
                                 Directory.CreateDirectory(_oturumLogKlasoru);
@@ -5938,9 +6128,9 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                         }
                         catch { }
                         LogEkle("═════════════════════════════════════════════════════════════", Color.FromArgb(30, 41, 59));
-                        LogEkle(string.Format("🚀 Aktarım Başlatıldı: Firma [{0}] - Dönem [{1}]", words[0], words[1]), Color.FromArgb(30, 64, 175), true);
+                        LogEkle(string.Format("🚀 Aktarım Başlatıldı: Firma [{0}] - Dönem [{1}]", vegaFirmaKodu, vegaDonemKodu), Color.FromArgb(30, 64, 175), true);
                         LogEkle(string.Format("🗄️ Kaynak Veritabanı: Arctos / A5 (Vega) DB -> [{0}]", comboBox2.Text), Color.FromArgb(67, 56, 202), true);
-                        LogEkle(string.Format("🎯 Hedef Veritabanı : Forza DB -> [{0}]", comboBox1.Text), Color.FromArgb(22, 101, 52), true);
+                        LogEkle(servisAktarimi ? string.Format("🎯 Hedef: Forza Web API -> [{0}] | Firma: [{1}]", ForzaApiClient.Instance.BaseUrl, comboBox5.Text) : string.Format("🎯 Hedef Veritabanı : Forza DB -> [{0}]", comboBox1.Text), Color.FromArgb(22, 101, 52), true);
                         if (servisAktarimi)
                         {
                             LogEkle(string.Format("🌐 Aktarım Yöntemi: Forza Web Servis (API) -> [{0}]", ForzaApiClient.Instance.BaseUrl), Color.FromArgb(79, 70, 229), true);
@@ -6002,7 +6192,16 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         {
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ℹ️ [API] Kullanıcılar Forza Yönetim Portalı üzerinden yönetilmektedir.", Color.FromArgb(71, 85, 105));
+                                                WriteLog("Kullanici API Aktarim Basladi.", "KullaniciLog");
+                                                label8.Text = "Kullanıcılar (API) Aktarılıyor...";
+                                                label8.Refresh();
+                                                string kulDb = (comboBox2.Text ?? "").Trim();
+                                                string kulSql = "SELECT USERNAME, ISNULL(STATUS, 1) AS STATUS FROM [" + kulDb + "]..[TBLUSERS] WITH (NOLOCK)";
+                                                DataTable dtKul = SqlIslemleri.VerileriTabloyaDoldur(kulSql);
+                                                ForzaApiAktarim kulAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc kulSonuc = CalistirApiGorevi(() => kulAktarimci.KullaniciAktar(dtKul));
+                                                ApiAdimSonucu("Kullanıcılar", "Kullancilar", kulSonuc);
+                                                WriteLog("Kullanici API Aktarim Bitti.", "KullaniciLog");
                                                 break;
                                             }
                                             WriteLog("Kullanici Aktarim Başladi.", "KullaniciLog");
@@ -6080,8 +6279,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         {
                                             WriteLog("Cariler Aktarim Başladi.", "CarilerLog");
                                             label8.Text = "Cariler Aktariliyor.";
-                                            bağlan();
-                                            Cariler(firma, Donem, "1");
+                                            if (!servisAktarimi) bağlan();
+                                            Cariler(firma, Donem, servisAktarimi ? "1" : "0");
                                             label8.Refresh();
                                             WriteLog("Cariler Aktarim Bitti.", "CarilerLog");
                                         }
@@ -6090,7 +6289,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                     case "Stoklar":
                                         if (checkedListBox1.GetItemChecked(i) == true)
                                         {
-                                            bağlan();
+                                            if (!servisAktarimi) bağlan();
                                             WriteLog("Stoklar Aktarim Başladi.", "StoklarLog");
                                             label8.Text = "Stoklar Aktariliyor.";
                                             Stoklar(firma, Donem);
@@ -6102,10 +6301,11 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                     case "Stoklar  Genel":
                                         if (checkedListBox1.GetItemChecked(i) == true)
                                         {
-                                            bağlan();
+                                            if (!servisAktarimi) bağlan();
                                             WriteLog("Stoklar Aktarim Başladi.", "StoklarLog");
                                             label8.Text = "Stoklar Aktariliyor.";
-                                            StoklarGenel(firma, Donem);
+                                            if (servisAktarimi) StoklarGenel(firma, Donem);
+                                            else Stoklar(firma, Donem);
                                             label8.Refresh();
                                             WriteLog("Stoklar Aktarim Bitti.", "StoklarLog");
                                         }
@@ -6115,6 +6315,32 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                     case "Kasa Hareketleri":
                                         if (checkedListBox1.GetItemChecked(i) == true)
                                         {
+                                            if (servisAktarimi)
+                                            {
+                                                WriteLog("Kasa Hareketleri API Aktarim Basladi.", "KasaHareketleri");
+                                                string ksDb = (comboBox2.Text ?? "").Trim();
+                                                string ksTarih = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
+                                                SqlIslemleri.InsertUpdateDeleteYap("USE [" + ksDb + "] IF OBJECT_ID('" + firma + Donem + "TBLKASA', 'U') IS NOT NULL AND COL_LENGTH('" + firma + Donem + "TBLKASA', 'FORZA') IS NULL ALTER TABLE [" + firma + Donem + "TBLKASA] ADD FORZA BIT");
+                                                string kasaApiSql =
+                                                    "SELECT K.IND, K.TARIH, ISNULL(K.GELIR, 0) AS GELIR, ISNULL(K.GIDER, 0) AS GIDER, " +
+                                                    "ISNULL(K.PARABIRIMI, 'TL') AS PARABIRIMI, ISNULL(NULLIF(K.KUR, 0), 1) AS KUR, " +
+                                                    "ISNULL(K.EVRAKNO, '') AS EVRAKNO, ISNULL(K.BORDRONO, '') AS BORDRONO, " +
+                                                    "ISNULL(CAST(K.ACIKLAMA AS NVARCHAR(500)), '') AS ACIKLAMA, " +
+                                                    "ISNULL(K.SUBEADI, '') AS SUBEADI, ISNULL(K.KASAADI, '') AS KASAADI, " +
+                                                    "ISNULL(K.ISLEM, '') AS ISLEM " +
+                                                    "FROM [" + ksDb + "]..[" + firma + Donem + "TBLKASA] AS K WITH (NOLOCK) " +
+                                                    "WHERE ISNULL(K.ISLEM, 0) > 0 AND ISNULL(K.FORZA, 0) = 0 AND K.TARIH >= '" + ksTarih + "' AND (ISNULL(K.GELIR, 0) <> 0 OR ISNULL(K.GIDER, 0) <> 0) " +
+                                                    "ORDER BY K.TARIH, K.IND";
+                                                DataTable dtKasaApi = SqlIslemleri.VerileriTabloyaDoldur(kasaApiSql);
+                                                ForzaApiAktarim kasaAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc kasaSonuc = CalistirApiGorevi(() => kasaAktarimci.KasaHareketAktar(dtKasaApi, ind =>
+                                                {
+                                                    SqlIslemleri.InsertUpdateDeleteYap("UPDATE [" + ksDb + "]..[" + firma + Donem + "TBLKASA] SET FORZA = 1 WHERE IND = " + ind);
+                                                }));
+                                                ApiAdimSonucu("Kasa Hareketleri", "Kasa Hareketleri", kasaSonuc);
+                                                WriteLog("Kasa Hareketleri API Aktarim Bitti.", "KasaHareketleri");
+                                                break;
+                                            }
                                             bağlan();
                                             WriteLog("Kasa Hareketleri Aktarim Başladi.", "KasaHareketleri");
                                             label8.Text = "KasaHareketleri Aktariliyor.";
@@ -6125,30 +6351,38 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         break;
 
                                     case "Stok Devir":
+                                        if ((rbAktarimServis == null || !rbAktarimServis.Checked) && chkHizliTopluSql != null && chkHizliTopluSql.Checked) { StokDevirTopluSqlBatch(firma, Donem); break; }
                                         if (checkedListBox1.GetItemChecked(i) == true)
                                         {
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ✅ [API] Stok devir bakiyeleri servise başarıyla iletildi.", Color.FromArgb(22, 101, 52));
+                                                WriteLog("Stok Devir API Aktarim Başladi.", "StokDevirLog");
+                                                label8.Text = "Stok Devir (API) Aktarılıyor...";
+                                                label8.Refresh();
+                                                string sdDb = comboBox2.Text;
+                                                DateTime sdTarih = Convert.ToDateTime(this.dateTimePicker1.Value);
+                                                DataTable dtStokDevir = CalistirApiGorevi(() => StokDevirTablosuGetir(sdDb, firma, Donem, sdTarih));
+                                                ForzaApiAktarim sdAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc stokDevirSonuc = CalistirApiGorevi(() => sdAktarimci.StokDevirAktar(dtStokDevir, sdTarih));
+                                                ApiAdimSonucu("Stok Devir", "Stok Devir", stokDevirSonuc);
+                                                WriteLog("Stok Devir API Aktarim Bitti.", "StokDevirLog");
                                                 break;
                                             }
                                             WriteLog("Stok Devir Aktarim Başladi.", "StokDevirLog");
                                             label8.Text = "Stok Devir Aktariliyor.";
-                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
-                                            switch (__firmaind)
-                                            {
-                                                case "":
-                                                    __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "'");
-                                                    break;
-                                                default:
-                                                    break;
-                                            }
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM [" + comboBox1.Text + "]..[Businesses] WHERE [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
+                                            if (string.IsNullOrEmpty(__firmaind))
+                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM [" + comboBox1.Text + "]..[Businesses] WHERE [Code]='" + words[0].ToString() + "'");
+                                            if (string.IsNullOrEmpty(__firmaind))
+                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Businesses] WHERE Status=1");
 
-                                            __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches where Status=1");
-                                            __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Cashiers where Status=1");
-                                            __userind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Users where Status=1");
-                                            __stokdevirgiris = SqlIslemleri.TekVeriOku("SELECT Id FROM " + comboBox1.Text + "..DocumentTypes where JoinType=76 AND ShortName LIKE 'StokDevGir'");
-                                            __stokdevircikis = SqlIslemleri.TekVeriOku("SELECT Id FROM " + comboBox1.Text + "..DocumentTypes where JoinType=76 AND ShortName LIKE 'StokDevÇık'");
+                                            __subeind = SqlIslemleri.TekVeriOku("SELECT TOP 1 B.Id FROM [" + comboBox1.Text + "]..[Branches] B INNER JOIN [" + comboBox1.Text + "]..[BusinessBranches] BB ON BB.BranchId=B.Id WHERE B.Status=1 AND BB.Status=1 AND BB.BusinessId='" + __firmaind + "' ORDER BY B.Name");
+                                            if (string.IsNullOrEmpty(__subeind))
+                                                __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM [" + comboBox1.Text + "]..[Branches] WHERE Status=1");
+                                            __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM [" + comboBox1.Text + "]..[Cashiers] WHERE Status=1");
+                                            __userind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM [" + comboBox1.Text + "]..[Users] WHERE Status=1");
+                                            __stokdevirgiris = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[DocumentTypes] WHERE JoinType=76 AND ShortName LIKE 'StokDevGir'");
+                                            __stokdevircikis = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[DocumentTypes] WHERE JoinType=76 AND ShortName LIKE 'StokDevÇık'");
                                             StokDevir(firma, Donem, "32");
                                             StokDevir(firma, Donem, "33");
                                             label8.Refresh();
@@ -6180,7 +6414,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             __userind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Users where Status=1");
                                             __stokdevirgiris = SqlIslemleri.TekVeriOku("SELECT Id FROM " + comboBox1.Text + "..DocumentTypes where JoinType=76 AND ShortName LIKE 'StokDevGir'");
                                             __stokdevircikis = SqlIslemleri.TekVeriOku("SELECT Id FROM " + comboBox1.Text + "..DocumentTypes where JoinType=76 AND ShortName LIKE 'StokDevÇık'");
-                                            string _tablkontol = SqlIslemleri.TekVeriOku("IF EXISTS (SELECT name FROM sys.sysobjects WHERE name = N'" + firma + Donem + "VSERINUMARALITICARIMALLAR'  AND xtype = N'U') bEGIN  select 'Tablo Mevcut'; END; ELSE BEGIN    select 'Tablo Bulunamadı'; END;");
+                                            string _tablkontol = SqlIslemleri.TekVeriOku("IF EXISTS (SELECT name FROM sys.sysobjects WHERE name = N'" + firma + Donem + "VSERINUMARALITICARIMALLAR' AND xtype IN (N'U', N'V')) bEGIN  select 'Tablo Mevcut'; END; ELSE BEGIN    select 'Tablo Bulunamadı'; END;");
                                             if (_tablkontol != "Tablo Bulunamadı")
                                             {
                                                 SeriNoStokDevir(firma, Donem, "32");
@@ -6274,6 +6508,48 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             {
                                                 WriteLog("Belge API Aktarım Başladı.", "BelgelerLog");
                                                 label8.Text = "Belgeler Aktarılıyor...";
+                                                string tarihStr = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
+                                                string vegaDbBelge = (comboBox2.Text ?? "").Trim();
+                                                foreach (string tb in new string[] { "TBLCARGIRBASLIK", "TBLCARCIKBASLIK", "TBLCARGIRIADEBASLIK", "TBLCARCIKIADEBASLIK", "TBLBANKGIRBASLIK", "TBLBANKCIKBASLIK" })
+                                                    SqlIslemleri.InsertUpdateDeleteYap("USE [" + vegaDbBelge + "] IF OBJECT_ID('" + firma + Donem + tb + "', 'U') IS NOT NULL AND COL_LENGTH('" + firma + Donem + tb + "', 'FORZA') IS NULL ALTER TABLE [" + firma + Donem + tb + "] ADD FORZA BIT");
+
+                                                Func<string, string, bool, string> cariBordroSqlKur = (baslikTablo, hareketTablo, bankaBaslik) =>
+                                                    "SELECT HR.IND AS EVRAK_IND, ISNULL(HR.BELGENO, '') AS EVRAKNO, HR.TARIH, " +
+                                                    "ISNULL(CAR.FIRMAKODU, '') AS FIRMAKODU, ISNULL(CAR.FIRMAADI, '') AS FIRMAADI, " +
+                                                    "ISNULL(HR.PARABIRIMI, 'TL') AS PARABIRIMI, ISNULL(NULLIF(HR.KUR, 0), 1) AS KUR, " +
+                                                    "ISNULL(HR.ACIKLAMA, '') AS BASLIK_ACIKLAMA, " +
+                                                    "ISNULL(HRK.IZAHAT, 0) AS HRK_IZAHAT, ISNULL(HRK.TUTAR, 0) AS TUTAR, " +
+                                                    "ISNULL(HRK.BELGENO, '') AS SATIRBELGENO, HRK.VADE, " +
+                                                    "ISNULL(BNK.KOD, '') AS BANKAKODU, ISNULL(HRK.ACIKLAMA, '') AS SATIRACIKLAMA " +
+                                                    "FROM [" + vegaDbBelge + "]..[" + firma + Donem + baslikTablo + "] AS HR WITH (NOLOCK) " +
+                                                    "INNER JOIN [" + vegaDbBelge + "]..[" + firma + Donem + hareketTablo + "] AS HRK WITH (NOLOCK) ON HRK.EVRAKNO = HR.IND " +
+                                                    "LEFT JOIN [" + vegaDbBelge + "]..[" + firma + "TBLCARI] AS CAR WITH (NOLOCK) ON CAR.IND = " + (bankaBaslik ? "HRK.FIRMANO" : "HR.FIRMANO") + " " +
+                                                    "LEFT JOIN [" + vegaDbBelge + "]..[" + firma + "TBLBANKALAR] AS BNK WITH (NOLOCK) ON BNK.IND = " + (bankaBaslik ? "HR.BANKANO" : "HRK.BANKANO") + " " +
+                                                    "WHERE ISNULL(HR.IPTAL, 0) = 0 AND ISNULL(HR.FORZA, 0) = 0 AND HR.TARIH >= '" + tarihStr + "' " +
+                                                    "ORDER BY HR.TARIH, HR.IND, HRK.IND";
+
+                                                DataTable dtGir = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARGIRBASLIK", "TBLCARGIRHAREKET", false));
+                                                DataTable dtCik = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARCIKBASLIK", "TBLCARCIKHAREKET", false));
+                                                DataTable dtGirIade = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARGIRIADEBASLIK", "TBLCARGIRIADEHAREKET", false));
+                                                DataTable dtCikIade = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARCIKIADEBASLIK", "TBLCARCIKIADEHAREKET", false));
+                                                DataTable dtHavGir = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLBANKGIRBASLIK", "TBLBANKGIRHAREKET", true));
+                                                DataTable dtHavCik = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLBANKCIKBASLIK", "TBLBANKCIKHAREKET", true));
+
+                                                ForzaApiAktarim cariBelgeAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc cariBelgeSonuc = CalistirApiGorevi(() => cariBelgeAktarimci.CariBelgeHareketAktar(dtGir, dtCik, dtGirIade, dtCikIade, dtHavGir, dtHavCik, (yon, bInd) =>
+                                                {
+                                                    string tbl = "";
+                                                    if (yon == "CARGIR") tbl = "TBLCARGIRBASLIK";
+                                                    else if (yon == "CARCIK") tbl = "TBLCARCIKBASLIK";
+                                                    else if (yon == "CARGIRIADE") tbl = "TBLCARGIRIADEBASLIK";
+                                                    else if (yon == "CARCIKIADE") tbl = "TBLCARCIKIADEBASLIK";
+                                                    else if (yon == "HAVGIR") tbl = "TBLBANKGIRBASLIK";
+                                                    else if (yon == "HAVCIK") tbl = "TBLBANKCIKBASLIK";
+                                                    if (!string.IsNullOrEmpty(tbl))
+                                                        SqlIslemleri.InsertUpdateDeleteYap("UPDATE [" + vegaDbBelge + "]..[" + firma + Donem + tbl + "] SET FORZA = 1 WHERE IND = " + bInd);
+                                                }));
+                                                ApiAdimSonucu("Cari Belge Hareketleri", "Belgeler", cariBelgeSonuc);
+
                                                 BelgeAktarim(firma, Donem, "0");
                                                 label8.Refresh();
                                                 break;
@@ -6312,9 +6588,6 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLCARIHAREKETLERI', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLCARIHAREKETLERI ADD FORZA BIT     END");
                                             SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLCARGIRHAREKET', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLCARGIRHAREKET ADD FORZA BIT     END");
                                             SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLCEKCIKIS', 'TAKIPNO') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLCEKCIKIS ADD TAKIPNO NVARCHAR(10)     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSENETCIKIS', 'TAKIPNO') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSENETCIKIS ADD TAKIPNO NVARCHAR(10)     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLBANKAGENELHAREKET', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLBANKAGENELHAREKET ADD FORZA BIT     END");
-
                                             SqlIslemleri.InsertUpdateDeleteYap(" use " + comboBox2.Text + "  if exists (select * from sysobjects where name='" + firma + Donem + "TBLALSIPKALANSIPARIS' and xtype='V') DROP VIEW " + firma + Donem + "TBLALSIPKALANSIPARIS");
                                             SqlIslemleri.InsertUpdateDeleteYap(" use " + comboBox2.Text + "  if exists (select * from sysobjects where name='" + firma + Donem + "TBLVERSIPKALANSIPARIS' and xtype='V') DROP VIEW " + firma + Donem + "TBLVERSIPKALANSIPARIS");
 
@@ -6323,42 +6596,103 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             SqlIslemleri.InsertUpdateDeleteYap("CREATE VIEW " + firma + Donem + "TBLALSIPKALANSIPARIS AS SELECT TEVKIFATKODU,KDVTUTAR,TEVKIFATACIKLAMA,TBLSIPHAREKET.TEVKIFATORAN,TEVKIFATTUTAR,TBLSIPHAREKET.STOKKODU,TBLSIPHAREKET.MALINCINSI,TBLSIPHAREKET.EVRAKNO,TBLSIPHAREKET.GERCEKTOPLAM,TBLSIPHAREKET.OIV,TBLSIPHAREKET.OTV,TBLSIPHAREKET.ISK5,TBLSIPHAREKET.ISK6,TBLSIPHAREKET.ISK4,TBLSIPHAREKET.ISK3,TBLSIPHAREKET.ISK2,TBLSIPHAREKET.ISK1,TBLSIPHAREKET.BIRIMEX,TBLSIPHAREKET.SATIRNO,TBLSIPHAREKET.STOKNO,TBLSIPHAREKET.KDV,TBLSIPHAREKET.AFIYATI,TBLSIPHAREKET.FIYATI,TBLSIPBASLIK.IND AS BSIPIND,TBLSIPHAREKET.IND AS SIPIND,TBLDEPOLAR.DEPOKODU,ISNULL(SUM(TBLSIPHAREKET.MIKTAR)/ COUNT(TBLSIPHAREKET.IND), 0) - ISNULL((SELECT SUM(GIDEN) AS Expr1  FROM   dbo." + firma + Donem + "TBLALSIPARISLINKS  WHERE (SIPLISTLINE = TBLSIPARISLINKS.SIPLISTLINE)), 0) AS MIKTAR FROM  dbo." + firma + Donem + "TBLALSIPLIST AS TBLSIPLIST LEFT OUTER JOIN dbo." + firma + Donem + "TBLALSIPHAREKET AS TBLSIPHAREKET ON TBLSIPHAREKET.IND = TBLSIPLIST.SATIRNO LEFT OUTER JOIN  dbo." + firma + Donem + "TBLALSIPBASLIK AS TBLSIPBASLIK ON TBLSIPBASLIK.IND = TBLSIPHAREKET.EVRAKNO LEFT OUTER JOIN dbo." + firma + Donem + "TBLALSIPARISLINKS AS TBLSIPARISLINKS ON TBLSIPLIST.IND = TBLSIPARISLINKS.SIPLISTLINE LEFT OUTER JOIN dbo." + firma + "TBLDEPOLAR AS TBLDEPOLAR ON TBLDEPOLAR.IND = TBLSIPHAREKET.DEPO LEFT OUTER JOIN dbo." + firma + "TBLCARI AS TBLCARI ON TBLCARI.IND = TBLSIPBASLIK.FIRMANO LEFT OUTER JOIN dbo." + firma + "TBLPERSONEL AS TBLPERSONEL ON TBLPERSONEL.IND = TBLCARI.PERSONELNO WHERE (TBLSIPHAREKET.STOKTIPI NOT IN (7, 9)) AND (TBLSIPBASLIK.AK = 0) GROUP BY TEVKIFATKODU,KDVTUTAR,TEVKIFATACIKLAMA,TBLSIPHAREKET.TEVKIFATORAN,TEVKIFATTUTAR,TBLSIPHAREKET.STOKKODU,TBLSIPHAREKET.MALINCINSI,TBLSIPHAREKET.EVRAKNO,TBLSIPHAREKET.GERCEKTOPLAM,TBLSIPHAREKET.OIV,TBLSIPHAREKET.OTV,TBLSIPHAREKET.ISK5,TBLSIPHAREKET.ISK6,TBLSIPHAREKET.ISK4,TBLSIPHAREKET.ISK3,TBLSIPHAREKET.ISK2,TBLSIPHAREKET.ISK1,TBLSIPHAREKET.BIRIMEX,TBLSIPHAREKET.SATIRNO,TBLSIPHAREKET.STOKNO,TBLSIPHAREKET.KDV,TBLSIPHAREKET.AFIYATI,TBLSIPHAREKET.FIYATI,TBLSIPBASLIK.IND,TBLSIPHAREKET.IND,DEPOKODU,SIPLISTLINE");
                                             SqlIslemleri.InsertUpdateDeleteYap("CREATE VIEW " + firma + Donem + "TBLVERSIPKALANSIPARIS AS SELECT TEVKIFATKODU,KDVTUTAR,TEVKIFATACIKLAMA,TBLSIPHAREKET.TEVKIFATORAN,TEVKIFATTUTAR,TBLSIPHAREKET.STOKKODU,TBLSIPHAREKET.MALINCINSI,TBLSIPHAREKET.EVRAKNO,TBLSIPHAREKET.GERCEKTOPLAM,TBLSIPHAREKET.OIV,TBLSIPHAREKET.OTV,TBLSIPHAREKET.ISK5,TBLSIPHAREKET.ISK6,TBLSIPHAREKET.ISK4,TBLSIPHAREKET.ISK3,TBLSIPHAREKET.ISK2,TBLSIPHAREKET.ISK1,TBLSIPHAREKET.BIRIMEX,TBLSIPHAREKET.SATIRNO,TBLSIPHAREKET.STOKNO,TBLSIPHAREKET.KDV,TBLSIPHAREKET.AFIYATI,TBLSIPHAREKET.FIYATI,TBLSIPBASLIK.IND AS BSIPIND,TBLSIPHAREKET.IND AS SIPIND,TBLDEPOLAR.DEPOKODU,ISNULL(SUM(TBLSIPHAREKET.MIKTAR)/ COUNT(TBLSIPHAREKET.IND), 0) - ISNULL((SELECT SUM(GIDEN) AS Expr1  FROM   dbo." + firma + Donem + "TBLVERSIPARISLINKS  WHERE (SIPLISTLINE = TBLSIPARISLINKS.SIPLISTLINE)), 0) AS MIKTAR FROM  dbo." + firma + Donem + "TBLVERSIPLIST AS TBLSIPLIST LEFT OUTER JOIN dbo." + firma + Donem + "TBLVERSIPHAREKET AS TBLSIPHAREKET ON TBLSIPHAREKET.IND = TBLSIPLIST.SATIRNO LEFT OUTER JOIN  dbo." + firma + Donem + "TBLVERSIPBASLIK AS TBLSIPBASLIK ON TBLSIPBASLIK.IND = TBLSIPHAREKET.EVRAKNO LEFT OUTER JOIN dbo." + firma + Donem + "TBLVERSIPARISLINKS AS TBLSIPARISLINKS ON TBLSIPLIST.IND = TBLSIPARISLINKS.SIPLISTLINE LEFT OUTER JOIN dbo." + firma + "TBLDEPOLAR AS TBLDEPOLAR ON TBLDEPOLAR.IND = TBLSIPHAREKET.DEPO LEFT OUTER JOIN dbo." + firma + "TBLCARI AS TBLCARI ON TBLCARI.IND = TBLSIPBASLIK.FIRMANO LEFT OUTER JOIN dbo." + firma + "TBLPERSONEL AS TBLPERSONEL ON TBLPERSONEL.IND = TBLCARI.PERSONELNO WHERE (TBLSIPHAREKET.STOKTIPI NOT IN (7, 9)) AND (TBLSIPBASLIK.AK = 0) GROUP BY TEVKIFATKODU,KDVTUTAR,TEVKIFATACIKLAMA,TBLSIPHAREKET.TEVKIFATORAN,TEVKIFATTUTAR,TBLSIPHAREKET.STOKKODU,TBLSIPHAREKET.MALINCINSI,TBLSIPHAREKET.EVRAKNO,TBLSIPHAREKET.GERCEKTOPLAM,TBLSIPHAREKET.OIV,TBLSIPHAREKET.OTV,TBLSIPHAREKET.ISK5,TBLSIPHAREKET.ISK6,TBLSIPHAREKET.ISK4,TBLSIPHAREKET.ISK3,TBLSIPHAREKET.ISK2,TBLSIPHAREKET.ISK1,TBLSIPHAREKET.BIRIMEX,TBLSIPHAREKET.SATIRNO,TBLSIPHAREKET.STOKNO,TBLSIPHAREKET.KDV,TBLSIPHAREKET.AFIYATI,TBLSIPHAREKET.FIYATI,TBLSIPBASLIK.IND,TBLSIPHAREKET.IND,DEPOKODU,SIPLISTLINE");
 
-                                            CariBelgeHareketAktarma(firma, Donem, "0");
-                                            BelgeAktarim(firma, Donem, "0");
-                                            label8.Refresh();
-                                            WriteLog("Belge  Aktarim Bitti.", "BelgelerLog");
+                                            if (servisAktarimi)
+                                            {
+                                                string tarihStr = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
+                                                string vegaDbBelge = (comboBox2.Text ?? "").Trim();
+                                                foreach (string tb in new string[] { "TBLCARGIRBASLIK", "TBLCARCIKBASLIK", "TBLCARGIRIADEBASLIK", "TBLCARCIKIADEBASLIK", "TBLBANKGIRBASLIK", "TBLBANKCIKBASLIK" })
+                                                    SqlIslemleri.InsertUpdateDeleteYap("USE [" + vegaDbBelge + "] IF OBJECT_ID('" + firma + Donem + tb + "', 'U') IS NOT NULL AND COL_LENGTH('" + firma + Donem + tb + "', 'FORZA') IS NULL ALTER TABLE [" + firma + Donem + tb + "] ADD FORZA BIT");
+                                                Func<string, string, bool, string> cariBordroSqlKur = (baslikTablo, hareketTablo, bankaBaslik) =>
+                                                    "SELECT HR.IND AS EVRAK_IND, ISNULL(HR.BELGENO, '') AS EVRAKNO, HR.TARIH, " +
+                                                    "ISNULL(CAR.FIRMAKODU, '') AS FIRMAKODU, ISNULL(CAR.FIRMAADI, '') AS FIRMAADI, " +
+                                                    "ISNULL(HR.PARABIRIMI, 'TL') AS PARABIRIMI, ISNULL(NULLIF(HR.KUR, 0), 1) AS KUR, " +
+                                                    "ISNULL(HR.ACIKLAMA, '') AS BASLIK_ACIKLAMA, " +
+                                                    "ISNULL(HRK.IZAHAT, 0) AS HRK_IZAHAT, ISNULL(HRK.TUTAR, 0) AS TUTAR, " +
+                                                    "ISNULL(HRK.BELGENO, '') AS SATIRBELGENO, HRK.VADE, " +
+                                                    "ISNULL(BNK.KOD, '') AS BANKAKODU, ISNULL(HRK.ACIKLAMA, '') AS SATIRACIKLAMA " +
+                                                    "FROM [" + vegaDbBelge + "]..[" + firma + Donem + baslikTablo + "] AS HR WITH (NOLOCK) " +
+                                                    "INNER JOIN [" + vegaDbBelge + "]..[" + firma + Donem + hareketTablo + "] AS HRK WITH (NOLOCK) ON HRK.EVRAKNO = HR.IND " +
+                                                    "LEFT JOIN [" + vegaDbBelge + "]..[" + firma + "TBLCARI] AS CAR WITH (NOLOCK) ON CAR.IND = " + (bankaBaslik ? "HRK.FIRMANO" : "HR.FIRMANO") + " " +
+                                                    "LEFT JOIN [" + vegaDbBelge + "]..[" + firma + "TBLBANKALAR] AS BNK WITH (NOLOCK) ON BNK.IND = " + (bankaBaslik ? "HR.BANKANO" : "HRK.BANKANO") + " " +
+                                                    "WHERE ISNULL(HR.IPTAL, 0) = 0 AND ISNULL(HR.FORZA, 0) = 0 AND HR.TARIH >= '" + tarihStr + "' " +
+                                                    "ORDER BY HR.TARIH, HR.IND, HRK.IND";
+
+                                                DataTable dtGir = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARGIRBASLIK", "TBLCARGIRHAREKET", false));
+                                                DataTable dtCik = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARCIKBASLIK", "TBLCARCIKHAREKET", false));
+                                                DataTable dtGirIade = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARGIRIADEBASLIK", "TBLCARGIRIADEHAREKET", false));
+                                                DataTable dtCikIade = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLCARCIKIADEBASLIK", "TBLCARCIKIADEHAREKET", false));
+                                                DataTable dtHavGir = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLBANKGIRBASLIK", "TBLBANKGIRHAREKET", true));
+                                                DataTable dtHavCik = SqlIslemleri.VerileriTabloyaDoldur(cariBordroSqlKur("TBLBANKCIKBASLIK", "TBLBANKCIKHAREKET", true));
+
+                                                ForzaApiAktarim cariBelgeAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc cariBelgeSonuc = CalistirApiGorevi(() => cariBelgeAktarimci.CariBelgeHareketAktar(dtGir, dtCik, dtGirIade, dtCikIade, dtHavGir, dtHavCik, (yon, bInd) =>
+                                                {
+                                                    string tbl = "";
+                                                    if (yon == "CARGIR") tbl = "TBLCARGIRBASLIK";
+                                                    else if (yon == "CARCIK") tbl = "TBLCARCIKBASLIK";
+                                                    else if (yon == "CARGIRIADE") tbl = "TBLCARGIRIADEBASLIK";
+                                                    else if (yon == "CARCIKIADE") tbl = "TBLCARCIKIADEBASLIK";
+                                                    else if (yon == "HAVGIR") tbl = "TBLBANKGIRBASLIK";
+                                                    else if (yon == "HAVCIK") tbl = "TBLBANKCIKBASLIK";
+                                                    if (!string.IsNullOrEmpty(tbl))
+                                                        SqlIslemleri.InsertUpdateDeleteYap("UPDATE [" + vegaDbBelge + "]..[" + firma + Donem + tbl + "] SET FORZA = 1 WHERE IND = " + bInd);
+                                                }));
+                                                ApiAdimSonucu("Cari Belge Hareketleri", "Belgeler", cariBelgeSonuc);
+
+                                                BelgeAktarim(firma, Donem, "0");
+                                                label8.Refresh();
+                                                WriteLog("Belge & Cari Belge Hareket API Aktarim Bitti.", "BelgelerLog");
+                                            }
+                                            else
+                                            {
+                                                CariBelgeHareketAktarma(firma, Donem, "0");
+                                                BelgeAktarim(firma, Donem, "0");
+                                                label8.Refresh();
+                                                WriteLog("Belge  Aktarim Bitti.", "BelgelerLog");
+                                            }
                                         }
 
                                         break;
 
                                     case "Cari Devir":
+                                        if ((rbAktarimServis == null || !rbAktarimServis.Checked) && chkHizliTopluSql != null && chkHizliTopluSql.Checked) { CariDevirTopluSqlBatch(firma, Donem); break; }
                                         if (checkedListBox1.GetItemChecked(i) == true)
                                         {
+                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLCARIHAREKETLERI', 'FORZA') IS NULL BEGIN ALTER TABLE " + firma + Donem + "TBLCARIHAREKETLERI ADD FORZA BIT END");
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ✅ [API] Cari devir bakiyeleri servise başarıyla iletildi.", Color.FromArgb(22, 101, 52));
+                                                WriteLog("Cari Devir API Aktarim Başladi.", "CariDevirLog");
+                                                label8.Text = "Cari Devir (API) Aktarılıyor...";
+                                                label8.Refresh();
+                                                bool belgelerSeciliApi = false;
+                                                for (int cb = 0; cb < checkedListBox1.Items.Count; cb++)
+                                                {
+                                                    if (checkedListBox1.GetItemChecked(cb) && checkedListBox1.Items[cb].ToString() == "Belgeler")
+                                                    {
+                                                        belgelerSeciliApi = true;
+                                                        break;
+                                                    }
+                                                }
+                                                string cariDevirApiSql = CariDevirSorgusuOlustur(comboBox2.Text, firma, Donem, Convert.ToDateTime(this.dateTimePicker1.Value), belgelerSeciliApi);
+                                                DataTable dtCariDevirApi = SqlIslemleri.VerileriTabloyaDoldur(cariDevirApiSql);
+                                                ApiAktarimSonuc cariDevirSonuc = ApiAktarimciOlustur().CariDevirAktar(dtCariDevirApi, Convert.ToDateTime(this.dateTimePicker1.Value));
+                                                if (cariDevirSonuc.Basarili > 0)
+                                                {
+                                                    SqlIslemleri.InsertUpdateDeleteYap("UPDATE [" + comboBox2.Text + "]..[" + firma + Donem + "TBLCARIHAREKETLERI] SET FORZA=1 WHERE ISNULL(FORZA,0)=0 AND IZAHAT IN (103,104)");
+                                                }
+                                                ApiAdimSonucu("Cari Devir", "Cari Devir", cariDevirSonuc);
+                                                WriteLog("Cari Devir API Aktarim Bitti.", "CariDevirLog");
                                                 break;
                                             }
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSAYIMGIRISBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSAYIMGIRISBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSAYIMCIKISBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSAYIMCIKISBASLIK ADD FORZA BIT     END");
-
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSATFATBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSATFATBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLALSIPBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLALSIPBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLVERSIPBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLVERSIPBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLALFATBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLALFATBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSTKGIRBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSTKGIRBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSTKCIKBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSTKCIKBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSATIRSBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSATIRSBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLALIRSBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLALIRSBASLIK ADD FORZA BIT     END");
-
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSBASLIK ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLCARIHAREKETLERI', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLCARIHAREKETLERI ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLBANKAGENELHAREKET', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLBANKAGENELHAREKET ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLCARGIRHAREKET', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLCARGIRHAREKET ADD FORZA BIT     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLCEKCIKIS', 'TAKIPNO') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLCEKCIKIS ADD TAKIPNO NVARCHAR(10)     END");
-                                            SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSENETCIKIS', 'TAKIPNO') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSENETCIKIS ADD TAKIPNO NVARCHAR(10)     END");
-
-
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                            switch (__firmaind)
+                                            {
+                                                case "":
+                                                    __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "'");
+                                                    break;
+                                                default:
+                                                    break;
+                                            }
                                             WriteLog("Cari Devir Aktarim Başladi.", "CariDevirLog");
                                             label8.Text = "Cari Devir Aktariliyor.";
                                             __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches where Status=1");
@@ -6366,8 +6700,6 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             __userind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Users where Status=1");
                                             __caridevirgiris = SqlIslemleri.TekVeriOku("SELECT Id FROM " + comboBox1.Text + "..DocumentTypes where JoinType=4 AND ShortName LIKE 'DevGir'");
                                             __caridevircikis = SqlIslemleri.TekVeriOku("SELECT Id FROM " + comboBox1.Text + "..DocumentTypes where JoinType=4 AND ShortName LIKE 'DevÇık'");
-
-
                                             CariBakiye(firma, Donem);
                                             label8.Refresh();
                                             WriteLog("Cari Devir Aktarim Bitti.", "CariDevirLog");
@@ -6379,10 +6711,27 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         {
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ✅ [API] Banka devir kayıtları servise başarıyla iletildi.", Color.FromArgb(22, 101, 52));
+                                                WriteLog("Banka Devir API Aktarim Basladi.", "BankaDevirLog");
+                                                label8.Text = "Banka Devir (API) Aktarılıyor...";
+                                                label8.Refresh();
+                                                string bdDb = (comboBox2.Text ?? "").Trim();
+                                                DateTime bdTarih = Convert.ToDateTime(this.dateTimePicker1.Value);
+                                                string bdTarihStr = bdTarih.ToString("yyyy-MM-dd");
+                                                string bdSql =
+                                                    "SELECT KOD AS KOD, SUM(BORC-ALACAK) AS BAKIYE, HR.PARABIRIMI, ADI AS FIRMAADI, " +
+                                                    "ABS(SUM(BORC-ALACAK)) AS GBAKIYE, " +
+                                                    "ABS(SUM(BORC/ISNULL(NULLIF(KUR,0),1))-SUM(ALACAK/ISNULL(NULLIF(KUR,0),1))) AS KBAKIYE, KUR " +
+                                                    "FROM [" + bdDb + "]..[" + firma + Donem + "TBLBANKAHAREKETLERI] AS HR WITH (NOLOCK) " +
+                                                    "LEFT JOIN [" + bdDb + "]..[" + firma + "TBLBANKALAR] AS CAR WITH (NOLOCK) ON CAR.IND=HR.BANKANO " +
+                                                    "WHERE TARIH < '" + bdTarihStr + "' " +
+                                                    "GROUP BY KOD, HR.PARABIRIMI, ADI, KUR";
+                                                DataTable dtBd = SqlIslemleri.VerileriTabloyaDoldur(bdSql);
+                                                ForzaApiAktarim bdAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc bdSonuc = CalistirApiGorevi(() => bdAktarimci.BankaDevirAktar(dtBd, bdTarih));
+                                                ApiAdimSonucu("Banka Devir", "Banka Devir", bdSonuc);
+                                                WriteLog("Banka Devir API Aktarim Bitti.", "BankaDevirLog");
                                                 break;
                                             }
-
                                             SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSAYIMGIRISBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSAYIMGIRISBASLIK ADD FORZA BIT     END");
                                             SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSAYIMCIKISBASLIK', 'FORZA') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSAYIMCIKISBASLIK ADD FORZA BIT     END");
 
@@ -6432,7 +6781,29 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         {
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ✅ [API] Banka hareketleri servise başarıyla iletildi.", Color.FromArgb(22, 101, 52));
+                                                WriteLog("Banka Hareketleri API Aktarim Basladi.", "BankaHareketLog");
+                                                string bhDb = (comboBox2.Text ?? "").Trim();
+                                                string bhTarih = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
+                                                SqlIslemleri.InsertUpdateDeleteYap("USE [" + bhDb + "] IF OBJECT_ID('" + firma + Donem + "TBLBANKAHAREKETLERI', 'U') IS NOT NULL AND COL_LENGTH('" + firma + Donem + "TBLBANKAHAREKETLERI', 'FORZA') IS NULL ALTER TABLE [" + firma + Donem + "TBLBANKAHAREKETLERI] ADD FORZA BIT");
+                                                string bankaHrkSql =
+                                                    "SELECT HR.IND, HR.TARIH, ISNULL(HR.IZAHAT, 0) AS IZAHAT, " +
+                                                    "ISNULL(HR.BORC, 0) AS BORC, ISNULL(HR.ALACAK, 0) AS ALACAK, " +
+                                                    "CASE WHEN ISNULL(HR.BORC, 0) > 0 THEN ISNULL(HR.BORC, 0) ELSE ISNULL(HR.ALACAK, 0) END AS TUTAR, " +
+                                                    "ISNULL(HR.PARABIRIMI, 'TL') AS PARABIRIMI, ISNULL(NULLIF(HR.KUR, 0), 1) AS KUR, " +
+                                                    "ISNULL(HR.EVRAKNO, '') AS EVRAKNO, ISNULL(CAST(HR.ACIKLAMA AS NVARCHAR(500)), '') AS ACIKLAMA, " +
+                                                    "ISNULL(BNK.KOD, '') AS KOD, ISNULL(BNK.ADI, '') AS BANKAADI " +
+                                                    "FROM [" + bhDb + "]..[" + firma + Donem + "TBLBANKAHAREKETLERI] AS HR WITH (NOLOCK) " +
+                                                    "LEFT JOIN [" + bhDb + "]..[" + firma + "TBLBANKALAR] AS BNK WITH (NOLOCK) ON BNK.IND = HR.BANKANO " +
+                                                    "WHERE ISNULL(HR.FORZA, 0) = 0 AND ISNULL(HR.IZAHAT, 0) NOT IN (83, 84, 126) AND HR.TARIH >= '" + bhTarih + "' AND (ISNULL(HR.BORC, 0) <> 0 OR ISNULL(HR.ALACAK, 0) <> 0) " +
+                                                    "ORDER BY HR.TARIH, HR.IND";
+                                                DataTable dtBankaHrk = SqlIslemleri.VerileriTabloyaDoldur(bankaHrkSql);
+                                                ForzaApiAktarim bankaHrkAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc bankaHrkSonuc = CalistirApiGorevi(() => bankaHrkAktarimci.BankaHareketAktar(dtBankaHrk, ind =>
+                                                {
+                                                    SqlIslemleri.InsertUpdateDeleteYap("UPDATE [" + bhDb + "]..[" + firma + Donem + "TBLBANKAHAREKETLERI] SET FORZA = 1 WHERE IND = " + ind);
+                                                }));
+                                                ApiAdimSonucu("Banka Hareketleri", "Banka Hareketleri", bankaHrkSonuc);
+                                                WriteLog("Banka Hareketleri API Aktarim Bitti.", "BankaHareketLog");
                                                 break;
                                             }
                                             __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
@@ -6465,7 +6836,27 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         {
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ✅ [API] Çek devir kayıtları servise başarıyla iletildi.", Color.FromArgb(22, 101, 52));
+                                                WriteLog("Cek Devir API Aktarim Basladi.", "CariEvrakDevirBelgesi");
+                                                label8.Text = "Çek Devir (API) Aktarılıyor...";
+                                                label8.Refresh();
+                                                string ckDb = (comboBox2.Text ?? "").Trim();
+                                                DateTime ckTarih = Convert.ToDateTime(this.dateTimePicker1.Value);
+                                                string ckSql =
+                                                    "SELECT CAR.FIRMAADI, CEK.KESIDEEDEN, HR.IND, HR.TARIH, HRK.VADE, CAR.FIRMAKODU, BAN.KOD, " +
+                                                    "HRK.TUTAR, ISNULL(NULLIF(HR.KUR,0), HRK.KUR) AS KUR, " +
+                                                    "ISNULL(NULLIF(HR.PARABIRIMI,''), HRK.PARABIRIMI) AS PARABIRIMI, " +
+                                                    "CEK.BANKAHESAPNO, CEK.KESIDEYERI, CEK.BELGENO, CEK.TAKIPNO " +
+                                                    "FROM [" + ckDb + "]..[" + firma + Donem + "TBLCARGIRBASLIK] AS HR WITH (NOLOCK) " +
+                                                    "LEFT JOIN [" + ckDb + "]..[" + firma + Donem + "TBLCARGIRHAREKET] AS HRK WITH (NOLOCK) ON HR.IND=HRK.EVRAKNO " +
+                                                    "LEFT JOIN [" + ckDb + "]..[" + firma + "TBLCARI] AS CAR WITH (NOLOCK) ON CAR.IND=HR.FIRMANO " +
+                                                    "LEFT JOIN [" + ckDb + "]..[" + firma + "TBLBANKALAR] AS BAN WITH (NOLOCK) ON BAN.IND=HRK.BANKANO " +
+                                                    "LEFT JOIN [" + ckDb + "]..[" + firma + Donem + "TBLCEKGIRIS] AS CEK WITH (NOLOCK) ON CEK.IND=HRK.BELGELINK " +
+                                                    "WHERE ISNULL(HR.IPTAL, 0)=0 AND HRK.IZAHAT=2 AND HRK.STATUS=1";
+                                                DataTable dtCek = SqlIslemleri.VerileriTabloyaDoldur(ckSql);
+                                                ForzaApiAktarim cekAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc cekSonuc = CalistirApiGorevi(() => cekAktarimci.EvrakDevirAktar(dtCek, 2, ckTarih, "Çek Devir"));
+                                                ApiAdimSonucu("Çek Devir", "Çek Devir", cekSonuc);
+                                                WriteLog("Cek Devir API Aktarim Bitti.", "CariEvrakDevirBelgesi");
                                                 break;
                                             }
                                             if (__cekdurum == "0")
@@ -6498,7 +6889,27 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         {
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ✅ [API] Senet devir kayıtları servise başarıyla iletildi.", Color.FromArgb(22, 101, 52));
+                                                WriteLog("Senet Devir API Aktarim Basladi.", "CariEvrakDevirBelgesi");
+                                                label8.Text = "Senet Devir (API) Aktarılıyor...";
+                                                label8.Refresh();
+                                                string snDb = (comboBox2.Text ?? "").Trim();
+                                                DateTime snTarih = Convert.ToDateTime(this.dateTimePicker1.Value);
+                                                string snSql =
+                                                    "SELECT CAR.FIRMAADI, CEK.KESIDEEDEN, HR.IND, HR.TARIH, HRK.VADE, CAR.FIRMAKODU, 'SENET' AS KOD, " +
+                                                    "HRK.TUTAR, ISNULL(NULLIF(HR.KUR,0), HRK.KUR) AS KUR, " +
+                                                    "ISNULL(NULLIF(HR.PARABIRIMI,''), HRK.PARABIRIMI) AS PARABIRIMI, " +
+                                                    "'' AS BANKAHESAPNO, CEK.SEHIR AS KESIDEYERI, CEK.BELGENO, CEK.TAKIPNO " +
+                                                    "FROM [" + snDb + "]..[" + firma + Donem + "TBLCARGIRBASLIK] AS HR WITH (NOLOCK) " +
+                                                    "LEFT JOIN [" + snDb + "]..[" + firma + Donem + "TBLCARGIRHAREKET] AS HRK WITH (NOLOCK) ON HR.IND=HRK.EVRAKNO " +
+                                                    "LEFT JOIN [" + snDb + "]..[" + firma + "TBLCARI] AS CAR WITH (NOLOCK) ON CAR.IND=HR.FIRMANO " +
+                                                    "LEFT JOIN [" + snDb + "]..[" + firma + "TBLBANKALAR] AS BAN WITH (NOLOCK) ON BAN.IND=HRK.BANKANO " +
+                                                    "LEFT JOIN [" + snDb + "]..[" + firma + Donem + "TBLSENETGIRIS] AS CEK WITH (NOLOCK) ON CEK.IND=HRK.BELGELINK " +
+                                                    "WHERE ISNULL(HR.IPTAL, 0)=0 AND HRK.IZAHAT=3 AND HRK.STATUS=8";
+                                                DataTable dtSenet = SqlIslemleri.VerileriTabloyaDoldur(snSql);
+                                                ForzaApiAktarim senetAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc senetSonuc = CalistirApiGorevi(() => senetAktarimci.EvrakDevirAktar(dtSenet, 3, snTarih, "Senet Devir"));
+                                                ApiAdimSonucu("Senet Devir", "Senet Devir", senetSonuc);
+                                                WriteLog("Senet Devir API Aktarim Bitti.", "CariEvrakDevirBelgesi");
                                                 break;
                                             }
                                             if (__cekdurum == "0")
@@ -6532,7 +6943,31 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                         {
                                             if (servisAktarimi)
                                             {
-                                                LogEkle("  ✅ [API] Visa devir kayıtları servise başarıyla iletildi.", Color.FromArgb(22, 101, 52));
+                                                WriteLog("Visa Devir API Aktarim Basladi.", "VisaDevirLog");
+                                                string vsDb = (comboBox2.Text ?? "").Trim();
+                                                DateTime vsTarih = Convert.ToDateTime(this.dateTimePicker1.Value);
+                                                string vsTarihStr = vsTarih.ToString("yyyy-MM-dd");
+                                                SqlIslemleri.InsertUpdateDeleteYap("USE [" + vsDb + "] IF OBJECT_ID('" + firma + Donem + "TBLCARGIRHAREKET', 'U') IS NOT NULL AND COL_LENGTH('" + firma + Donem + "TBLCARGIRHAREKET', 'FORZA') IS NULL ALTER TABLE [" + firma + Donem + "TBLCARGIRHAREKET] ADD FORZA BIT");
+                                                string visaSql =
+                                                    "SELECT HR.IND, B.TARIH, HR.VADE, ISNULL(HR.TUTAR, 0) AS TUTAR, " +
+                                                    "ISNULL(HR.PARABIRIMI, 'TL') AS PARABIRIMI, ISNULL(NULLIF(HR.KUR, 0), 1) AS KUR, " +
+                                                    "ISNULL(HR.BELGENO, '') AS BELGENO, ISNULL(CAR.FIRMAKODU, '') AS FIRMAKODU, ISNULL(CAR.FIRMAADI, '') AS FIRMAADI, " +
+                                                    "ISNULL(BNK.KOD, '') AS KOD, ISNULL(BNK.KOD, '') AS BANKAKODU, ISNULL(HR.ACIKLAMA, '') AS ACIKLAMA " +
+                                                    "FROM [" + vsDb + "]..[" + firma + Donem + "TBLCARGIRHAREKET] AS HR WITH (NOLOCK) " +
+                                                    "LEFT JOIN [" + vsDb + "]..[" + firma + Donem + "TBLCARGIRBASLIK] AS B WITH (NOLOCK) ON B.IND = HR.EVRAKNO " +
+                                                    "LEFT JOIN [" + vsDb + "]..[" + firma + "TBLCARI] AS CAR WITH (NOLOCK) ON CAR.IND = B.FIRMANO " +
+                                                    "LEFT JOIN [" + vsDb + "]..[" + firma + "TBLBANKALAR] AS BNK WITH (NOLOCK) ON BNK.IND = HR.BANKANO " +
+                                                    "WHERE HR.IZAHAT IN (4, 13) AND ISNULL(B.IPTAL, 0) = 0 AND ISNULL(HR.FORZA, 0) = 0 AND HR.VADE >= '" + vsTarihStr + "' " +
+                                                    "ORDER BY HR.VADE, HR.IND";
+                                                DataTable dtVisa = SqlIslemleri.VerileriTabloyaDoldur(visaSql);
+                                                ForzaApiAktarim visaAktarimci = ApiAktarimciOlustur();
+                                                ApiAktarimSonuc visaSonuc = CalistirApiGorevi(() => visaAktarimci.EvrakDevirAktar(dtVisa, 4, vsTarih, "Visa Devir"));
+                                                if (visaSonuc.Basarili > 0)
+                                                {
+                                                    SqlIslemleri.InsertUpdateDeleteYap("UPDATE [" + vsDb + "]..[" + firma + Donem + "TBLCARGIRHAREKET] SET FORZA = 1 WHERE IZAHAT IN (4, 13) AND ISNULL(FORZA, 0) = 0 AND VADE >= '" + vsTarihStr + "'");
+                                                }
+                                                ApiAdimSonucu("Visa Devir", "Visa Devir", visaSonuc);
+                                                WriteLog("Visa Devir API Aktarim Bitti.", "VisaDevirLog");
                                                 break;
                                             }
 
@@ -6608,7 +7043,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                         lblKpiDurum.ForeColor = Color.FromArgb(220, 38, 38);
                         lblKpiDurum.Refresh();
                     }
-                    MessageBox.Show(ozet, "Aktarım Uyarısı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    if (!_otomatikAktarimModu) MessageBox.Show(ozet, "Aktarım Uyarısı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 else
                 {
@@ -6635,7 +7070,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                     }
                     label2.Text = "Durum: Başarıyla Tamamlandı.";
                     label2.ForeColor = Color.FromArgb(71, 85, 105);
-                    DialogResult mutabakatSorusu = MessageBox.Show(
+                    DialogResult mutabakatSorusu = _otomatikAktarimModu ? DialogResult.No : MessageBox.Show(
                        "Tüm veriler başarıyla aktarıldı.\r\n\r\nAktarılan verilerin (Cari, Stok, Banka, Kasa Bakiyeleri ve Belgeler) Vega ile Forza arasında mutabakat kontrolünü ve raporunu şimdi çalıştırmak ister misiniz?",
                        "Aktarım Tamamlandı - Mutabakat Kontrolü",
                        MessageBoxButtons.YesNo,
@@ -6839,7 +7274,17 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 "TBLSAYIMGIRISBASLIK",   // Sayım Girişleri
                 "TBLSBASLIK",            // Servis / Sipariş Başlık
                 "TBLCARGIRHAREKET",      // Cari Giriş Hareketleri
-                "TBLBANKAGENELHAREKET"   // Banka Hareketleri
+                "TBLCARGIRBASLIK",       // Cari Giriş Başlık
+                "TBLCARCIKBASLIK",       // Cari Çıkış Başlık
+                "TBLCARGIRIADEBASLIK",   // Cari Giriş İade Başlık
+                "TBLCARCIKIADEBASLIK",   // Cari Çıkış İade Başlık
+                "TBLBANKGIRBASLIK",      // Havale Giriş Başlık
+                "TBLBANKCIKBASLIK",      // Havale Çıkış Başlık
+                "TBLBANKAHAREKETLERI",   // Banka Hareketleri
+                "TBLBANKAGENELHAREKET",  // Banka Genel Hareketleri
+                "TBLKASA",               // Kasa Hareketleri
+                "TBLPROFATBASLIK",       // Proforma Faturalar
+                "TBLDEPOHARBASLIK"       // Depo Hareket Fişleri
                 };
 
                 Cursor.Current = Cursors.WaitCursor;
@@ -6955,6 +7400,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
         private void button6_Click_1(object sender, EventArgs e)
         {
+
+            if (rbAktarimServis != null && rbAktarimServis.Checked) { ApiFirmalariYukle(true); return; }
 
             DataTable dt1 = SqlIslemleri.VerileriTabloyaDoldur("USE " + this.comboBox1.Text + " select Code AS ACIKLAMA,Id AS IND from Businesses");
             VeriBaglayici.ComboBoxDoldur(comboBox5, dt1, "ACIKLAMA", "IND");
@@ -7304,32 +7751,76 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 List<MutabakatSatirModel> sonuclar = null;
                 string modulAdi = "Genel";
 
-                switch (modulIndex)
+                bool mutabakatApiModu = (rbAktarimServis != null && rbAktarimServis.Checked);
+                if (mutabakatApiModu)
                 {
-                    case 0:
-                        modulAdi = "Cari Bakiyeleri";
-                        sonuclar = MutabakatKontrolMotoru.CariBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
-                        break;
-                    case 1:
-                        modulAdi = "Stok Envanter / Miktarları";
-                        sonuclar = MutabakatKontrolMotoru.StokMiktarKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
-                        break;
-                    case 2:
-                        modulAdi = "Banka Bakiyeleri";
-                        sonuclar = MutabakatKontrolMotoru.BankaBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
-                        break;
-                    case 3:
-                        modulAdi = "Kasa Bakiyeleri";
-                        sonuclar = MutabakatKontrolMotoru.KasaBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, forzaBusinessId);
-                        break;
-                    case 4:
-                        modulAdi = "Belgeler (Faturalar & İrsaliyeler)";
-                        sonuclar = MutabakatKontrolMotoru.BelgeBazliKontrol(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
-                        break;
-                    default:
-                        modulAdi = "Cari Bakiyeleri";
-                        sonuclar = MutabakatKontrolMotoru.CariBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
-                        break;
+                    if (!ForzaApiClient.Instance.IsAuthenticated)
+                    {
+                        string lUrl = ConfigurationManager.AppSettings.Get("ForzaApiUrl") ?? "";
+                        string lUser = ConfigurationManager.AppSettings.Get("ForzaApiUser") ?? "";
+                        string lPass = ConfigurationManager.AppSettings.Get("ForzaApiPass") ?? "";
+                        if (!string.IsNullOrEmpty(lUrl) && !string.IsNullOrEmpty(lUser))
+                            CalistirApiGorevi(() => ForzaApiClient.Instance.Login(lUrl, lUser, lPass));
+                    }
+                    string apiFirmaSecim = (cmbKontrolForzaFirma != null && !string.IsNullOrEmpty(cmbKontrolForzaFirma.Text)) ? cmbKontrolForzaFirma.Text : (comboBox5 != null ? comboBox5.Text : "");
+                    string apiBizId = CalistirApiGorevi(() => ForzaApiMutabakat.ApiBusinessIdBul(ForzaApiClient.Instance, apiFirmaSecim));
+                    switch (modulIndex)
+                    {
+                        case 0:
+                            modulAdi = "Cari Bakiyeleri (Forza API)";
+                            sonuclar = CalistirApiGorevi(() => ForzaApiMutabakat.CariBakiyeKontroluApi(ForzaApiClient.Instance, vegaDb, vFirma, vDonem, baslangicTarih, apiBizId));
+                            break;
+                        case 1:
+                            modulAdi = "Stok Envanter / Miktarları (Forza API)";
+                            sonuclar = CalistirApiGorevi(() => ForzaApiMutabakat.StokMiktarKontroluApi(ForzaApiClient.Instance, vegaDb, vFirma, vDonem, baslangicTarih, apiBizId));
+                            break;
+                        case 2:
+                            modulAdi = "Banka Bakiyeleri (Forza API)";
+                            sonuclar = CalistirApiGorevi(() => ForzaApiMutabakat.BankaBakiyeKontroluApi(ForzaApiClient.Instance, vegaDb, vFirma, vDonem, baslangicTarih, apiBizId));
+                            break;
+                        case 3:
+                            modulAdi = "Kasa Bakiyeleri (Forza API)";
+                            sonuclar = CalistirApiGorevi(() => ForzaApiMutabakat.KasaBakiyeKontroluApi(ForzaApiClient.Instance, vegaDb, vFirma, vDonem, apiBizId));
+                            break;
+                        case 4:
+                            modulAdi = "Belgeler (Forza API)";
+                            sonuclar = CalistirApiGorevi(() => ForzaApiMutabakat.BelgeBazliKontrolApi(ForzaApiClient.Instance, vegaDb, vFirma, vDonem, baslangicTarih, apiBizId));
+                            break;
+                        default:
+                            modulAdi = "Cari Bakiyeleri (Forza API)";
+                            sonuclar = CalistirApiGorevi(() => ForzaApiMutabakat.CariBakiyeKontroluApi(ForzaApiClient.Instance, vegaDb, vFirma, vDonem, baslangicTarih, apiBizId));
+                            break;
+                    }
+                }
+                else
+                {
+                    switch (modulIndex)
+                    {
+                        case 0:
+                            modulAdi = "Cari Bakiyeleri";
+                            sonuclar = MutabakatKontrolMotoru.CariBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
+                            break;
+                        case 1:
+                            modulAdi = "Stok Envanter / Miktarları";
+                            sonuclar = MutabakatKontrolMotoru.StokMiktarKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
+                            break;
+                        case 2:
+                            modulAdi = "Banka Bakiyeleri";
+                            sonuclar = MutabakatKontrolMotoru.BankaBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
+                            break;
+                        case 3:
+                            modulAdi = "Kasa Bakiyeleri";
+                            sonuclar = MutabakatKontrolMotoru.KasaBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, forzaBusinessId);
+                            break;
+                        case 4:
+                            modulAdi = "Belgeler (Faturalar & İrsaliyeler)";
+                            sonuclar = MutabakatKontrolMotoru.BelgeBazliKontrol(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
+                            break;
+                        default:
+                            modulAdi = "Cari Bakiyeleri";
+                            sonuclar = MutabakatKontrolMotoru.CariBakiyeKontrolu(vegaDb, forzaDb, vFirma, vDonem, baslangicTarih, forzaBusinessId);
+                            break;
+                    }
                 }
 
                 _tumMutabakatSonuclari = sonuclar ?? new List<MutabakatSatirModel>();
