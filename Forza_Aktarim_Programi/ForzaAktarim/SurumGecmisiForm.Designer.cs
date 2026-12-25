@@ -65,7 +65,7 @@ namespace ForzaServis
             this.lblHeaderSub.Name = "lblHeaderSub";
             this.lblHeaderSub.Size = new System.Drawing.Size(262, 15);
             this.lblHeaderSub.TabIndex = 1;
-            this.lblHeaderSub.Text = "Kurulu Sürüm: v2.8.0  |  Yayın Tarihi: 13.12.2026";
+            this.lblHeaderSub.Text = "Kurulu Sürüm: v2.8.4  |  Yayın Tarihi: 25.12.2026";
             // 
             // lblHeaderTitle
             // 
@@ -99,7 +99,7 @@ namespace ForzaServis
             this.lblFooterInfo.Name = "lblFooterInfo";
             this.lblFooterInfo.Size = new System.Drawing.Size(262, 13);
             this.lblFooterInfo.TabIndex = 2;
-            this.lblFooterInfo.Text = "Vega Yazılım & Arctos / Forza Bulut Entegrasyon Paketi";
+            this.lblFooterInfo.Text = "Vega / Forza";
             // 
             // btnKopyala
             // 

@@ -10,7 +10,7 @@ namespace ForzaServis
 {
     public static class GitHubGuncelleme
     {
-        public const string MevcutSurum = "2.8.3";
+        public const string MevcutSurum = "2.8.4";
         public const string RepoOwner = "hasankayavega-eng";
         public const string RepoName = "Forza-Aktarim-Programi";
 
@@ -71,6 +71,8 @@ namespace ForzaServis
                     {
                         if (yeniVar)
                         {
+                            AnaUyariBandiGoster(owner, yeniSurumStr, indirmeUrl, htmlUrl);
+
                             string ozet = surumNotlari.Length > 700 ? surumNotlari.Substring(0, 700) + "..." : surumNotlari;
                             string msg = "Yeni bir Forza Aktarım Programı sürümü mevcut!\r\n\r\n" +
                                          "Mevcut Sürüm : v" + MevcutSurum + "\r\n" +
@@ -103,6 +105,50 @@ namespace ForzaServis
                     }
                 }
             });
+        }
+
+        private static void AnaUyariBandiGoster(Form owner, string yeniSurum, string indirmeUrl, string htmlUrl)
+        {
+            try
+            {
+                if (owner == null || owner.IsDisposed) return;
+                if (owner.Controls["pnlGuncellemeUyariBandi"] != null) return;
+
+                Panel pnl = new Panel();
+                pnl.Name = "pnlGuncellemeUyariBandi";
+                pnl.Dock = DockStyle.Top;
+                pnl.Height = 36;
+                pnl.BackColor = System.Drawing.Color.FromArgb(217, 119, 6);
+
+                Label lbl = new Label();
+                lbl.Text = "  🚀 Yeni sürüm mevcut: v" + yeniSurum + " (Mevcut: v" + MevcutSurum + ") — Lütfen programı güncelleyiniz!";
+                lbl.ForeColor = System.Drawing.Color.White;
+                lbl.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+                lbl.Dock = DockStyle.Fill;
+                lbl.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+
+                Button btn = new Button();
+                btn.Text = "Şimdi Güncelle";
+                btn.Dock = DockStyle.Right;
+                btn.Width = 130;
+                btn.BackColor = System.Drawing.Color.FromArgb(16, 185, 129);
+                btn.ForeColor = System.Drawing.Color.White;
+                btn.FlatStyle = FlatStyle.Flat;
+                btn.FlatAppearance.BorderSize = 0;
+                btn.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
+                btn.Cursor = Cursors.Hand;
+                btn.Click += (s, e) =>
+                {
+                    if (!string.IsNullOrEmpty(indirmeUrl)) IndirVeKur(owner, indirmeUrl, yeniSurum);
+                    else if (!string.IsNullOrEmpty(htmlUrl)) Process.Start(htmlUrl);
+                };
+
+                pnl.Controls.Add(lbl);
+                pnl.Controls.Add(btn);
+                owner.Controls.Add(pnl);
+                pnl.BringToFront();
+            }
+            catch { }
         }
 
         private static void IndirVeKur(Form owner, string url, string surum)

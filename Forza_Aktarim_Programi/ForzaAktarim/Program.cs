@@ -1,22 +1,44 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace ForzaServis
 {
     static class Program
     {
-        /// <summary>
-        /// The main entry point for the application.
-        /// </summary>
+        public static string HeadlessOtoGorevId = null;
+
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            if (args != null)
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (string.Equals(args[i], "--otogorev", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        HeadlessOtoGorevId = args[i + 1].Trim();
+                        break;
+                    }
+                }
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Form1());
+
+            Form1 frm = new Form1();
+            if (!string.IsNullOrEmpty(HeadlessOtoGorevId))
+            {
+                frm.WindowState = FormWindowState.Minimized;
+                frm.ShowInTaskbar = false;
+                frm.Opacity = 0;
+                frm.Shown += delegate
+                {
+                    frm.Hide();
+                    try { frm.CalistirTekOtoGorevVeKapat(HeadlessOtoGorevId); }
+                    finally { Application.Exit(); }
+                };
+            }
+            Application.Run(frm);
         }
     }
 }

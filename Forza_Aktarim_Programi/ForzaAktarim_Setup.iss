@@ -3,7 +3,7 @@
 ; =====================================================================
 
 #define MyAppName "Forza Aktarım Programı"
-#define MyAppVersion "2.8.3"
+#define MyAppVersion "2.8.4"
 #define MyAppPublisher "Vega Yazılım / Forza"
 #define MyAppExeName "ForzaAktarimProgrami.exe"
 #define MyAppIcon "forza_solmenu_ust_icon.d80cc44d.ico"
@@ -42,6 +42,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; Ana uygulama ve yapılandırma
 Source: "ForzaAktarim\bin\Release\ForzaAktarimProgrami.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "ForzaAktarimService\bin\Release\ForzaAktarimService.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "ForzaAktarim\bin\Release\ForzaAktarimProgrami.exe.config"; DestDir: "{app}"; Flags: onlyifdoesntexist
 Source: "ForzaVegaSql.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "ForzaAktarim\bin\Release\Newtonsoft.Json.dll"; DestDir: "{app}"; Flags: ignoreversion

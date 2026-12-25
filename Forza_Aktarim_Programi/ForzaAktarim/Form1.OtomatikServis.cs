@@ -27,6 +27,7 @@ namespace ForzaServis
         public int DakikaPeriyot { get; set; }
         public string BaslangicTarihi { get; set; } // yyyy-MM-dd
         public bool FirmaBazli { get; set; }
+        public bool HizliAktarim { get; set; }
         public List<string> Moduller { get; set; }
         public DateTime SonCalisma { get; set; }
         public string SonDurum { get; set; }
@@ -171,25 +172,17 @@ namespace ForzaServis
                 lblOtoServisDurum.Location = new Point(16, 36);
                 lblOtoServisDurum.Text = "Durum: ⚪ Servis Durduruldu  |  Kayıtlı Görev: 0";
 
-                chkOtoServisAktif = new CheckBox();
-                chkOtoServisAktif.AutoSize = true;
-                chkOtoServisAktif.Font = new Font("Segoe UI Semibold", 8.25F, FontStyle.Bold);
-                chkOtoServisAktif.ForeColor = Color.FromArgb(22, 101, 52);
-                chkOtoServisAktif.Location = new Point(16, 64);
-                chkOtoServisAktif.Text = "Program açılışında servisi otomatik başlat";
+                chkOtoServisAktif = new CheckBox() { Visible = false };
+                chkOtoWindowsBaslangic = new CheckBox() { Visible = false };
+                chkOtoTepsiyeKucult = new CheckBox() { Visible = false };
 
-                chkOtoWindowsBaslangic = new CheckBox();
-                chkOtoWindowsBaslangic.AutoSize = true;
-                chkOtoWindowsBaslangic.Font = new Font("Segoe UI", 8.25F);
-                chkOtoWindowsBaslangic.Location = new Point(280, 64);
-                chkOtoWindowsBaslangic.Text = "Windows açılışında başlat (--servis)";
-
-                chkOtoTepsiyeKucult = new CheckBox();
-                chkOtoTepsiyeKucult.AutoSize = true;
-                chkOtoTepsiyeKucult.Font = new Font("Segoe UI", 8.25F);
-                chkOtoTepsiyeKucult.Location = new Point(515, 64);
-                chkOtoTepsiyeKucult.Text = "Küçültülünce tepside (sağ alt) çalış";
-                chkOtoTepsiyeKucult.Checked = true;
+                Label lblWinServisBilgi = new Label();
+                lblWinServisBilgi.AutoSize = true;
+                lblWinServisBilgi.Font = new Font("Segoe UI", 8.25F, FontStyle.Italic);
+                lblWinServisBilgi.ForeColor = Color.FromArgb(71, 85, 105);
+                lblWinServisBilgi.Location = new Point(16, 64);
+                lblWinServisBilgi.Text = "ℹ️ Windows Hizmeti (ForzaAktarimService) olarak 7/24 bağımsız çalışır — program kapalı olsa bile görevler otomatik yürütülür.";
+                pnlOtoUst.Controls.Add(lblWinServisBilgi);
 
                 btnOtoServisBaslat = new Button();
                 btnOtoServisBaslat.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -202,7 +195,7 @@ namespace ForzaServis
                 btnOtoServisBaslat.Size = new Size(124, 34);
                 btnOtoServisBaslat.Location = new Point(668, 12);
                 btnOtoServisBaslat.Text = "▶ Servisi Başlat";
-                btnOtoServisBaslat.Click += delegate { OtomatikServisiBaslat(true); };
+                btnOtoServisBaslat.Click += delegate { WindowsServisiKurVeBaslat(); };
 
                 btnOtoServisDurdur = new Button();
                 btnOtoServisDurdur.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -215,8 +208,8 @@ namespace ForzaServis
                 btnOtoServisDurdur.Size = new Size(128, 34);
                 btnOtoServisDurdur.Location = new Point(798, 12);
                 btnOtoServisDurdur.Text = "⏹️ Servisi Bitir";
-                btnOtoServisDurdur.Enabled = false;
-                btnOtoServisDurdur.Click += delegate { OtomatikServisiDurdur(true); };
+                btnOtoServisDurdur.Enabled = true;
+                btnOtoServisDurdur.Click += delegate { WindowsServisiDurdur(); };
 
                 btnOtoGenelKaydet = new Button();
                 btnOtoGenelKaydet.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -1376,14 +1369,132 @@ namespace ForzaServis
             }
             string id = dgvOtoGorevler.SelectedRows[0].Tag as string;
             foreach (var g in _otoGorevler)
-                if (g.Id == id) { GoreviCalistir(g); break; }
+                if (g.Id == id) { BagimsizWorkerBaslat(g); break; }
         }
 
         private void TumAktifGorevleriCalistir(bool manuel)
         {
-            if (_aktarimDevamEdiyor) return;
             foreach (var g in _otoGorevler)
-                if (g.Aktif) GoreviCalistir(g);
+                if (g.Aktif) BagimsizWorkerBaslat(g);
+        }
+
+        private void BagimsizWorkerBaslat(OtomatikServisGorevi g)
+        {
+            if (g == null) return;
+            try
+            {
+                OtoGorevleriKaydet();
+                OtoServisLogYaz("🚀 [Bağımsız Worker] Arka plan süreci başlatıldı: [" + g.GorevAdi + "] (Ana ekran serbest)");
+                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo();
+                psi.FileName = Application.ExecutablePath;
+                psi.Arguments = "--otogorev \"" + g.Id + "\"";
+                psi.WorkingDirectory = Application.StartupPath;
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;
+                System.Diagnostics.Process.Start(psi);
+            }
+            catch (Exception ex)
+            {
+                OtoServisLogYaz("❌ [Bağımsız Worker] Başlatma hatası: " + ex.Message);
+            }
+        }
+
+        public void CalistirTekOtoGorevVeKapat(string gorevId)
+        {
+            try
+            {
+                OtoGorevleriYukle();
+                OtomatikServisGorevi hedef = null;
+                foreach (var g in _otoGorevler)
+                    if (string.Equals(g.Id, gorevId, StringComparison.OrdinalIgnoreCase)) { hedef = g; break; }
+                if (hedef == null)
+                {
+                    OtoServisLogYaz("⚠ [Worker] Görev bulunamadı: " + gorevId);
+                    return;
+                }
+                if (chkHizliTopluSql != null) chkHizliTopluSql.Checked = hedef.HizliAktarim;
+                GoreviCalistir(hedef);
+            }
+            catch (Exception ex)
+            {
+                OtoServisLogYaz("❌ [Worker] Kritik hata: " + ex.Message);
+            }
+        }
+
+        private const string WinServisAdi = "ForzaAktarimService";
+
+        private void WindowsServisiKurVeBaslat()
+        {
+            try
+            {
+                string svcExe = Path.Combine(Application.StartupPath, "ForzaAktarimService.exe");
+                if (!File.Exists(svcExe))
+                {
+                    MessageBox.Show("ForzaAktarimService.exe bulunamadı:\n" + svcExe + "\n\nLütfen güncel Setup ile kurulum yapınız.", "Windows Servisi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                OtoGorevleriKaydet();
+                using (System.ServiceProcess.ServiceController sc = new System.ServiceProcess.ServiceController(WinServisAdi))
+                {
+                    bool kurulu = false;
+                    try { var st = sc.Status; kurulu = true; } catch { kurulu = false; }
+
+                    if (!kurulu)
+                    {
+                        var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = "sc.exe",
+                            Arguments = "create " + WinServisAdi + " binPath= \"\\\"" + svcExe + "\\\"\" start= auto DisplayName= \"Forza Otomatik Aktarım Servisi\"",
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        });
+                        if (p != null) p.WaitForExit(10000);
+                    }
+                    sc.Refresh();
+                    if (sc.Status != System.ServiceProcess.ServiceControllerStatus.Running &&
+                        sc.Status != System.ServiceProcess.ServiceControllerStatus.StartPending)
+                    {
+                        sc.Start();
+                        sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(15));
+                    }
+                }
+                OtoServisLogYaz("▶ Windows Servisi (ForzaAktarimService) BAŞLATILDI.");
+                if (lblOtoServisDurum != null)
+                {
+                    lblOtoServisDurum.Text = "Durum: 🟢 WINDOWS SERVİSİ AKTİF (7/24 Bağımsız)  |  Aktif Görev: " + AktifGorevSayisi();
+                    lblOtoServisDurum.ForeColor = Color.FromArgb(22, 101, 52);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Windows Servisi başlatılamadı (Programı Yönetici olarak çalıştırınız):\n" + ex.Message, "Windows Servisi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void WindowsServisiDurdur()
+        {
+            try
+            {
+                using (System.ServiceProcess.ServiceController sc = new System.ServiceProcess.ServiceController(WinServisAdi))
+                {
+                    if (sc.Status == System.ServiceProcess.ServiceControllerStatus.Running)
+                    {
+                        sc.Stop();
+                        sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
+                    }
+                }
+                OtoServisLogYaz("⏹ Windows Servisi (ForzaAktarimService) DURDURULDU.");
+                if (lblOtoServisDurum != null)
+                {
+                    lblOtoServisDurum.Text = "Durum: ⚪ Windows Servisi Durduruldu  |  Kayıtlı Görev: " + _otoGorevler.Count;
+                    lblOtoServisDurum.ForeColor = Color.FromArgb(100, 116, 139);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Windows Servisi durdurulamadı:\n" + ex.Message, "Windows Servisi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private bool ComboBoxSecimYap(ComboBox cmb, string hedefDeger)

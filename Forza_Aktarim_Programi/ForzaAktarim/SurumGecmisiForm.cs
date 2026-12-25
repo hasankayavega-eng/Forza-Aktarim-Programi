@@ -48,6 +48,7 @@ namespace ForzaServis
                     GitHubGuncelleme.GuncellemeKontrolEtAsync(this, false);
                 };
                 this.pnlFooter.Controls.Add(btnGuncelleKontrol);
+                btnGuncelleKontrol.BringToFront();
             }
             catch { }
         }
@@ -64,7 +65,15 @@ namespace ForzaServis
                 rtbHistory.Clear();
                 rtbHistory.Margin = new Padding(12);
 
-                EkleBaslik("SÜRÜM v2.8.3 (25 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleBaslik("SÜRÜM v2.8.4 (25 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleSatir("• [YENİ] Bağımsız Windows Servisi (ForzaAktarimService.exe):", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Otomatik Aktarım Servisi artık gerçek bir Windows Hizmeti (services.msc -> ForzaAktarimService) olarak 7/24 bağımsız çalışır.");
+                EkleSatir("    - Görevler ana ekrana hiç dokunmadan gizli arka plan süreci (--otogorev) olarak yürütülür; ana ekran asla donmaz.");
+                EkleSatir("• [YENİ] Ana Ekran Güncelleme Uyarı Bandı & Arayüz İyileştirmeleri:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Yeni sürüm yayınlandığında ana pencerenin en üstünde sabit uyarı bandı ve tek tıkla 'Şimdi Güncelle' butonu görünür.");
+                EkleSatir("    - Sürüm Geçmişi ve Otomatik Servis üst panelindeki buton/yazı çakışmaları temizlendi.\n");
+
+                EkleBaslik("SÜRÜM v2.8.3 (25 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
                 EkleSatir("• [YENİ] GitHub Otomatik Güncelleme Sistemi:", Color.FromArgb(30, 41, 59), true);
                 EkleSatir("    - Program açılışında arka planda GitHub Releases üzerinden yeni sürüm kontrol edilir; yeni sürüm varsa sürüm notlarıyla birlikte tek tıkla otomatik indirip günceller.");
                 EkleSatir("    - Sürüm Geçmişi penceresine '🔄 Güncelleme Kontrol Et' butonu eklendi.");
