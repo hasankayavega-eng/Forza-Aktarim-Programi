@@ -10,7 +10,7 @@ namespace ForzaServis
 {
     public static class GitHubGuncelleme
     {
-        public const string MevcutSurum = "2.8.5";
+        public const string MevcutSurum = "2.8.6";
         public const string RepoOwner = "hasankayavega-eng";
         public const string RepoName = "Forza-Aktarim-Programi";
 

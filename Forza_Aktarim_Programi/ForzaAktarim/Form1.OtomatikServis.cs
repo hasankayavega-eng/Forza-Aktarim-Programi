@@ -2255,7 +2255,7 @@ SELECT @cnt;";
             string[][] gruplar = new string[][]
             {
                 new string[] { "TBLSATFAT", "21,23,46,101,102", "BILL", "FIYATI" },
-                new string[] { "TBLALFAT", "20,22,30,45,103,104", "BILL", "AFIYATI" },
+                new string[] { "TBLALFAT", "20,22,30,45,103,104,165", "BILL", "AFIYATI" },
                 new string[] { "TBLSATIRS", "27,29", "WAYBILL", "FIYATI" },
                 new string[] { "TBLALIRS", "26,28", "WAYBILL", "AFIYATI" },
                 new string[] { "TBLSTKGIR", "32,34", "VOUCHER", "AFIYATI" },
@@ -2311,7 +2311,7 @@ INNER JOIN [" + forzaDb + @"]..DocumentTypes DT ON DT.Status=1 AND DT.ShortName 
     WHEN 30 THEN 'GidFat' WHEN 31 THEN 'StkÇık' WHEN 32 THEN 'StkGir' WHEN 33 THEN 'StkÇık'
     WHEN 34 THEN 'StkGirİade' WHEN 35 THEN 'StkÇıkİade' WHEN 45 THEN 'AlFat' WHEN 46 THEN 'SatFat'
     WHEN 93 THEN 'SayGir' WHEN 94 THEN 'SayÇık' WHEN 96 THEN 'ÜrGir' WHEN 97 THEN 'ÜrÇık'
-    WHEN 101 THEN 'SatFat' WHEN 102 THEN 'Alİade' WHEN 103 THEN 'AlFat' WHEN 104 THEN 'SatFat'
+    WHEN 101 THEN 'SatFat' WHEN 102 THEN 'Alİade' WHEN 103 THEN 'AlFat' WHEN 104 THEN 'SatFat' WHEN 165 THEN 'GidFat'
     ELSE 'SatFat' END
 WHERE B.TARIH >= '" + strStartDate + @"' AND B.BELGETIPI IN (" + tipler + @") AND ISNULL(B.FORZA,0)=0 AND ISNULL(B.IPTAL,0)=0
 ORDER BY B.IND;
