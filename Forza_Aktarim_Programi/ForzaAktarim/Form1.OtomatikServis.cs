@@ -1400,6 +1400,116 @@ namespace ForzaServis
             }
         }
 
+        /// <summary>
+        /// Gider belgelerinde (165 Gider Faturası, 136 Serbest Meslek, 147 Kira) Vega'daki stopaj (kesinti) ve ÖİV
+        /// satıra ayrı alan olarak gelmediği için Forza cari bakiyesi belge toplamından sapıyor. Satır tutarlarını
+        /// belge genel toplamına oranlayıp farkı stopaj (GvsTopjAmount) veya ÖİV (SpecialCommunicationTaxAmount) olarak yazar.
+        /// </summary>
+        public void GiderBelgeVergiDuzelt()
+        {
+            try
+            {
+                string db = comboBox1 != null ? comboBox1.Text : "";
+                if (string.IsNullOrWhiteSpace(db)) return;
+                string sql =
+                    "SET QUOTED_IDENTIFIER ON; " +
+                    ";WITH D AS (SELECT d.Id DocId, d.GrandTotal, SUM(dd.RowAmount) OVER (PARTITION BY d.Id) SatirTop, dd.Id DetId, dd.RowAmount " +
+                    "FROM [" + db + "]..Documents d JOIN [" + db + "]..DocumentTypes dt ON dt.Id=d.DocumentTypeId AND dt.JoinType=86 " +
+                    "JOIN [" + db + "]..DocumentDetails dd ON dd.BillId=d.Id AND dd.Status=1 WHERE d.Status=1) " +
+                    "UPDATE dd SET " +
+                    "GvsTopjAmount = CASE WHEN x.Yeni < x.RowAmount THEN x.RowAmount - x.Yeni ELSE ISNULL(dd.GvsTopjAmount,0) END, " +
+                    "GvsTopjRate = CASE WHEN x.Yeni < x.RowAmount AND ISNULL(dd.DiscountedAmount,0)<>0 THEN ROUND((x.RowAmount - x.Yeni)*100.0/dd.DiscountedAmount,2) ELSE ISNULL(dd.GvsTopjRate,0) END, " +
+                    "SpecialCommunicationTaxAmount = CASE WHEN x.Yeni > x.RowAmount THEN x.Yeni - x.RowAmount ELSE ISNULL(dd.SpecialCommunicationTaxAmount,0) END, " +
+                    "SpecialCommunicationTaxRate = CASE WHEN x.Yeni > x.RowAmount AND ISNULL(dd.DiscountedAmount,0)<>0 THEN ROUND((x.Yeni - x.RowAmount)*100.0/dd.DiscountedAmount,2) ELSE ISNULL(dd.SpecialCommunicationTaxRate,0) END, " +
+                    "RowAmount = x.Yeni, " +
+                    "CurrencyUnitAmount = CASE WHEN ISNULL(dd.CurrencyUnitRate,0)<>0 THEN x.Yeni/dd.CurrencyUnitRate ELSE x.Yeni END, " +
+                    "ReportCurrencyUnitAmount = CASE WHEN ISNULL(dd.CurrencyUnitRate,0)<>0 THEN x.Yeni/dd.CurrencyUnitRate ELSE x.Yeni END " +
+                    "FROM [" + db + "]..DocumentDetails dd " +
+                    "JOIN (SELECT DetId, RowAmount, CAST(RowAmount * GrandTotal / NULLIF(SatirTop,0) AS decimal(18,6)) Yeni FROM D WHERE ABS(GrandTotal - SatirTop) > 0.01 AND SatirTop<>0) x ON x.DetId=dd.Id; " +
+                    "UPDATE d SET SpecialCommunicationTaxTotal = s.Oiv FROM [" + db + "]..Documents d JOIN (SELECT BillId, SUM(ISNULL(SpecialCommunicationTaxAmount,0)) Oiv FROM [" + db + "]..DocumentDetails WHERE Status=1 GROUP BY BillId) s ON s.BillId=d.Id WHERE s.Oiv<>0;";
+                SqlIslemleri.InsertUpdateDeleteYap(sql);
+            }
+            catch { }
+        }
+        /// <summary>
+        /// Belgeler modülüyle gelen giriş belgelerindeki seri numaralarını, ayrıca "devir" fişi açmadan doğrudan ilgili
+        /// Forza belge satırına (ProductSeries) ve stok hareketine (InventoryProductSeries) bağlar. Böylece stok iki kez sayılmaz.
+        /// </summary>
+        public void SeriNoBelgeyeBagla(string firma, string donem)
+        {
+            try
+            {
+                string f = comboBox1 != null ? comboBox1.Text : "";
+                string v = comboBox2 != null ? comboBox2.Text : "";
+                if (string.IsNullOrWhiteSpace(f) || string.IsNullOrWhiteSpace(v)) return;
+                string sql =
+                    "SET QUOTED_IDENTIFIER ON; " +
+                    "INSERT INTO [" + f + "]..ProductSeries (ProductUnitId, SeriesNumber, DocumentDetailId, CreatedUserId, CreatedAt, UpdatedUserId, UpdatedAt, Status) " +
+                    "SELECT x.ProductUnitId, x.SERINO, x.DetId, x.CreatedUserId, GETDATE(), x.CreatedUserId, GETDATE(), 1 FROM ( " +
+                    " SELECT S.SERINO, dd.Id DetId, dd.ProductUnitId, dd.CreatedUserId, ROW_NUMBER() OVER (PARTITION BY S.IND ORDER BY dd.RowNumber) rn " +
+                    " FROM [" + v + "]..[" + firma + donem + "TBLSERINUMARALARI] S " +
+                    " JOIN [" + v + "]..[" + firma + "TBLSTOKLAR] ST ON ST.IND=S.STOKNO " +
+                    " JOIN [" + f + "]..Products p ON p.Code=ST.STOKKODU AND p.Status=1 " +
+                    " JOIN [" + f + "]..Documents d ON d.SpecialCode5=CAST(S.GIRBELGEIND AS NVARCHAR(50)) AND d.Status=1 " +
+                    " JOIN [" + f + "]..DocumentTypes dt ON dt.Id=d.DocumentTypeId AND dt.ShortName = CASE S.GIRBELGETIPI " +
+                    "   WHEN 20 THEN N'AlFat' WHEN 30 THEN N'AlFat' WHEN 45 THEN N'AlFat' WHEN 149 THEN N'AlFat' WHEN 32 THEN N'StkGir' WHEN 90 THEN N'StkGir' " +
+                    "   WHEN 22 THEN N'Alİade' WHEN 23 THEN N'SatIade' WHEN 26 THEN N'Alİrs' WHEN 34 THEN N'StkGirİade' WHEN 93 THEN N'SayGir' " +
+                    "   WHEN 103 THEN N'DevGir' WHEN 165 THEN N'GidFat' WHEN 136 THEN N'GidFat' WHEN 147 THEN N'GidFat' ELSE N'' END " +
+                    " JOIN [" + f + "]..DocumentDetails dd ON dd.Status=1 AND dd.ProductId=p.Id AND (dd.BillId=d.Id OR dd.WaybillId=d.Id OR dd.VoucherId=d.Id) " +
+                    " WHERE S.STOKTA='E' AND NOT EXISTS (SELECT 1 FROM [" + f + "]..ProductSeries ps WHERE ps.SeriesNumber=S.SERINO AND ps.Status=1) " +
+                    ") x WHERE x.rn=1; " +
+                    "INSERT INTO [" + f + "]..InventoryProductSeries (InventoryId, ProductSeriesId, CreatedUserId, CreatedAt, UpdatedUserId, UpdatedAt, Status) " +
+                    "SELECT i.Id, ps.Id, ps.CreatedUserId, GETDATE(), ps.CreatedUserId, GETDATE(), 1 FROM [" + f + "]..ProductSeries ps " +
+                    "CROSS APPLY (SELECT TOP 1 Id FROM [" + f + "]..Inventories WHERE DocumentDetailId=ps.DocumentDetailId AND Status=1) i " +
+                    "WHERE ps.Status=1 AND NOT EXISTS (SELECT 1 FROM [" + f + "]..InventoryProductSeries x WHERE x.ProductSeriesId=ps.Id);";
+                SqlIslemleri.InsertUpdateDeleteYap(sql);
+            }
+            catch { }
+        }
+
+        /// <summary>Seri no devir kaynağına, Belgeler seçiliyken devir tarihinden sonra belgeyle girmiş serileri hariç tutan filtre.</summary>
+        public string SeriNoDevirTarihFiltresi(string firma, string donem)
+        {
+            try
+            {
+                bool belgelerSecili = checkedListBox1 != null && checkedListBox1.CheckedItems.Contains("Belgeler");
+                if (!belgelerSecili) return "";
+                string v = comboBox2.Text;
+                string varMi = SqlIslemleri.TekVeriOku("SELECT CASE WHEN OBJECT_ID('[" + v + "].[dbo].[" + firma + donem + "TBLDEPOENVANTER]', 'U') IS NOT NULL THEN '1' ELSE '0' END");
+                if (varMi != "1") return "";
+                string devir = Convert.ToDateTime(dateTimePicker1.Value).ToString("yyyy-MM-dd");
+                return " WHERE NOT EXISTS (SELECT 1 FROM [" + v + "]..[" + firma + donem + "TBLDEPOENVANTER] E WHERE E.STOKNO=S.STOKNO AND E.BELGEIND=S.GIRBELGEIND AND E.BELGETIPI=S.GIRBELGETIPI AND E.TARIH>='" + devir + "')";
+            }
+            catch { return ""; }
+        }
+        /// <summary>
+        /// Vega 72 (kasadan bankaya) / 73 (bankadan kasaya) hareketlerinde Forza modeline uygun olarak banka fişine bağlı
+        /// kasa karşı fişini (Nakit Çıkış / Nakit Giriş, ödeme tipi 1, Vega'daki kasa) oluşturur.
+        /// </summary>
+        public void KasaBankaKarsiKayitOlustur(string firma, string donem)
+        {
+            try
+            {
+                string f = comboBox1.Text, v = comboBox2.Text;
+                if (string.IsNullOrWhiteSpace(f) || string.IsNullOrWhiteSpace(v)) return;
+                string bos = "'00000000-0000-0000-0000-000000000000'";
+                string sql =
+                    "SET QUOTED_IDENTIFIER ON; " +
+                    "DECLARE @gir UNIQUEIDENTIFIER = (SELECT TOP 1 Id FROM [" + f + "]..DocumentTypes WHERE JoinType=6 AND IsInput=1 AND ShortName LIKE 'NakG%' AND Status=1); " +
+                    "DECLARE @cik UNIQUEIDENTIFIER = (SELECT TOP 1 Id FROM [" + f + "]..DocumentTypes WHERE JoinType=6 AND IsInput=0 AND ShortName LIKE 'Nak%' AND ShortName NOT LIKE 'NakG%' AND Status=1); " +
+                    "INSERT INTO [" + f + "]..Payments (DocumentTypeId,PayNumber,[Date],DocumentKindId,UserId,SpecialCode1,SpecialCode2,SpecialCode3,SpecialCode4,SpecialCode5,BusinessId,BranchId,GrandTotal,CurrencyUnitId,CurrencyUnitAmount,CurrencyUnitRate,IsLocked,DocumentId,PaymentId,IsWriteToCustomer,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status,Description1,Description2) " +
+                    "SELECT CASE G.BELGEIZAHAT WHEN 72 THEN @cik ELSE @gir END, p.PayNumber, p.[Date], p.DocumentKindId, p.UserId, 'Kasa', '', K.KASAADI, '', 'KB_' + CAST(G.IND AS NVARCHAR(20)), p.BusinessId, p.BranchId, p.GrandTotal, p.CurrencyUnitId, p.CurrencyUnitAmount, p.CurrencyUnitRate, NULL, NULL, p.Id, 0, p.CreatedUserId, GETDATE(), p.CreatedUserId, GETDATE(), 1, 'Kasa karşı kaydı', '' " +
+                    "FROM [" + f + "]..Payments p JOIN [" + v + "]..[" + firma + donem + "TBLBANKAGENELHAREKET] G ON p.SpecialCode5 = 'BH_' + CAST(G.IND AS NVARCHAR(20)) AND G.BELGEIZAHAT IN (72,73) " +
+                    "CROSS APPLY (SELECT TOP 1 KASAADI FROM [" + v + "]..[" + firma + donem + "TBLKASA] K WHERE K.BELGEIZAHAT=G.BELGEIZAHAT AND K.BELGELINK=G.BELGEIND) K " +
+                    "WHERE p.Status=1 AND NOT EXISTS (SELECT 1 FROM [" + f + "]..Payments x WHERE x.Status=1 AND x.SpecialCode5 = 'KB_' + CAST(G.IND AS NVARCHAR(20))); " +
+                    "INSERT INTO [" + f + "]..PaymentDetails (PaymentId,Description1,Description2,Amount,CurrencyUnitId,CurrencyUnitAmount,ReportCurrencyUnitId,ReportCurrencyUnitAmount,CurrencyUnitRate,ReportCurrencyUnitRate,ProjectId,CashierId,CustomerId,CustomerName,PaymentType,TrackKey,MaturityDate,CreatedUserId,CreatedAt,UpdatedUserId,UpdatedAt,Status,BankAccountId,BankCardContractDetailId) " +
+                    "SELECT kp.Id, 'Kasa karşı kaydı', kp.SpecialCode3, kp.GrandTotal, kp.CurrencyUnitId, kp.CurrencyUnitAmount, " + bos + ", kp.CurrencyUnitAmount, kp.CurrencyUnitRate, kp.CurrencyUnitRate, " + bos + ", c.Id, " + bos + ", kp.SpecialCode3, 1, " + bos + ", kp.[Date], kp.CreatedUserId, GETDATE(), kp.CreatedUserId, GETDATE(), 1, " + bos + ", " + bos + " " +
+                    "FROM [" + f + "]..Payments kp CROSS APPLY (SELECT TOP 1 Id FROM [" + f + "]..Cashiers WHERE Status=1 AND Name=kp.SpecialCode3) c " +
+                    "WHERE kp.Status=1 AND kp.SpecialCode5 LIKE 'KB[_]%' AND NOT EXISTS (SELECT 1 FROM [" + f + "]..PaymentDetails d WHERE d.PaymentId=kp.Id);";
+                SqlIslemleri.InsertUpdateDeleteYap(sql);
+            }
+            catch { }
+        }
         public void CalistirTekOtoGorevVeKapat(string gorevId)
         {
             try

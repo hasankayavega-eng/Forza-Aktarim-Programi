@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -10,7 +10,7 @@ namespace ForzaServis
 {
     public static class GitHubGuncelleme
     {
-        public const string MevcutSurum = "2.8.12";
+        public const string MevcutSurum = "2.8.14";
         public const string RepoOwner = "hasankayavega-eng";
         public const string RepoName = "Forza-Aktarim-Programi";
 

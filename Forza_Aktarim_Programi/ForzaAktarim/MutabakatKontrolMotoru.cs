@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
@@ -123,6 +123,51 @@ namespace TrendyolProduct
                     }
                 }
 
+                // Forza'nın TemplateCustomerBalanceSummeriesView görünümü personel (CustomerType=3) ve pasif/sistem
+                // carilerini (DEVİR, PEŞİN vb.) listelemez. Bu cariler için bakiyeyi ham belge/ödeme hareketlerinden hesapla.
+                try
+                {
+                    string hamSql = string.Format(@"
+                        SET QUOTED_IDENTIFIER ON;
+                        WITH R AS (
+                            SELECT d.CustomerId, SUM(CASE WHEN dt.IsInput = 0 THEN dd.RowAmount ELSE -dd.RowAmount END) AS T
+                            FROM [{0}]..Documents d WITH (NOLOCK)
+                            JOIN [{0}]..DocumentTypes dt WITH (NOLOCK) ON dt.Id = d.DocumentTypeId
+                            JOIN [{0}]..DocumentDetails dd WITH (NOLOCK) ON dd.Status = 1 AND (CASE
+                                WHEN ISNULL(dd.WaybillId,'00000000-0000-0000-0000-000000000000')='00000000-0000-0000-0000-000000000000' AND ISNULL(dd.BillId,'00000000-0000-0000-0000-000000000000')='00000000-0000-0000-0000-000000000000' THEN ISNULL(dd.VoucherId,'00000000-0000-0000-0000-000000000000')
+                                WHEN ISNULL(dd.BillId,'00000000-0000-0000-0000-000000000000')='00000000-0000-0000-0000-000000000000' THEN dd.WaybillId ELSE dd.BillId END) = d.Id
+                            WHERE d.Status = 1 AND d.IsWriteToCustomer = 1 {1}
+                            GROUP BY d.CustomerId
+                            UNION ALL
+                            SELECT pd.CustomerId, SUM(CASE WHEN dt.IsInput = 0 THEN pd.Amount ELSE -pd.Amount END)
+                            FROM [{0}]..Payments p WITH (NOLOCK)
+                            JOIN [{0}]..PaymentDetails pd WITH (NOLOCK) ON pd.PaymentId = p.Id AND pd.Status = 1
+                            JOIN [{0}]..DocumentTypes dt WITH (NOLOCK) ON dt.Id = p.DocumentTypeId
+                            WHERE p.Status = 1 AND p.IsWriteToCustomer = 1 {2}
+                            GROUP BY pd.CustomerId)
+                        SELECT RTRIM(LTRIM(c.CustomerNumber)) AS Kod, ISNULL(c.Name,'') AS Tanim, CAST(SUM(R.T) AS decimal(18,2)) AS ForzaBakiye
+                        FROM R JOIN [{0}]..Customers c WITH (NOLOCK) ON c.Id = R.CustomerId
+                        WHERE c.CustomerNumber IS NOT NULL AND c.CustomerNumber <> '' AND (ISNULL(c.Status,0) <> 1 OR ISNULL(c.CustomerType,0) = 3)
+                        GROUP BY c.CustomerNumber, c.Name",
+                        forzaDb,
+                        string.IsNullOrEmpty(businessId) ? "" : string.Format(" AND d.BusinessId = '{0}'", businessId),
+                        string.IsNullOrEmpty(businessId) ? "" : string.Format(" AND p.BusinessId = '{0}'", businessId));
+                    DataTable dtHam = SqlIslemleri.VerileriTabloyaDoldur(hamSql);
+                    if (dtHam != null)
+                    {
+                        foreach (DataRow row in dtHam.Rows)
+                        {
+                            string kod = row["Kod"] != DBNull.Value ? row["Kod"].ToString().Trim() : "";
+                            if (string.IsNullOrEmpty(kod)) continue;
+                            string key = kod + "_" + NormalizeParaBirimi("TRY");
+                            if (forzaDict.ContainsKey(key)) continue;
+                            decimal bakiye = row["ForzaBakiye"] != DBNull.Value ? Convert.ToDecimal(row["ForzaBakiye"]) : 0m;
+                            forzaDict[key] = new ForzaBakiyeKayit(row["Tanim"].ToString(), bakiye, "TRY");
+                        }
+                    }
+                }
+                catch { }
+
                 var islenenForzaKeyler = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 if (dtVega != null)
@@ -186,7 +231,7 @@ namespace TrendyolProduct
                 // Sadece Forza'da olan cariler
                 foreach (KeyValuePair<string, ForzaBakiyeKayit> kvp in forzaDict)
                 {
-                    if (!islenenForzaKeyler.Contains(kvp.Key) && Math.Abs(kvp.Value.Bakiye) > 0.01m)
+                    if (!islenenForzaKeyler.Contains(kvp.Key) && Math.Abs(kvp.Value.Bakiye) >= 0.05m)
                     {
                         string[] parts = kvp.Key.Split('_');
                         string kod = parts.Length > 0 ? parts[0] : kvp.Key;
@@ -507,7 +552,7 @@ namespace TrendyolProduct
                         LEFT JOIN [{0}]..[Users] us WITH (NOLOCK) ON us.Id = p.UserId
                         LEFT JOIN [{0}]..[DocumentKinds] dk WITH (NOLOCK) ON dk.Id = p.DocumentKindId
                         LEFT JOIN [{0}]..[CurrencyUnits] cu WITH (NOLOCK) ON cu.Id = pd.CurrencyUnitId
-                        WHERE pd.PaymentType IN (5,6,7,8)
+                        WHERE pd.PaymentType IN (5,6,7,8,25)
                           AND ISNULL(pd.BankAccountId, '00000000-0000-0000-0000-000000000000') <> '00000000-0000-0000-0000-000000000000'
                           AND ISNULL(ba.CustomerId, '00000000-0000-0000-0000-000000000000') = '00000000-0000-0000-0000-000000000000'
                           {1}
@@ -618,7 +663,7 @@ namespace TrendyolProduct
                 // Sadece Forza'da olan banka hesapları
                 foreach (KeyValuePair<string, ForzaBakiyeKayit> kvp in forzaDict)
                 {
-                    if (!islenenForzaKeyler.Contains(kvp.Key) && Math.Abs(kvp.Value.Bakiye) > 0.01m)
+                    if (!islenenForzaKeyler.Contains(kvp.Key) && Math.Abs(kvp.Value.Bakiye) >= 0.05m)
                     {
                         string[] parts = kvp.Key.Split('_');
                         string kod = parts.Length > 0 ? parts[0] : kvp.Key;
@@ -677,6 +722,7 @@ namespace TrendyolProduct
                         ISNULL(KASAADI, 'MERKEZ KASA') AS Tanim,
                         CAST(SUM(ISNULL(GELIR, 0) - ISNULL(GIDER, 0)) AS decimal(18,2)) AS VegaBakiye
                     FROM [{0}]..[{1}{2}TBLKASA] WITH (NOLOCK)
+                    WHERE ISNULL(ISLEMTIPI,1)=1
                     GROUP BY KASAADI", vegaDb, firma, donem);
 
                 DataTable dtVega = null;
@@ -695,6 +741,7 @@ namespace TrendyolProduct
                             ISNULL(KASAADI, 'MERKEZ KASA') AS Tanim,
                             CAST(SUM(ISNULL(GELIR, 0) - ISNULL(GIDER, 0)) AS decimal(18,2)) AS VegaBakiye
                         FROM [{0}]..[{1}TBLKASA] WITH (NOLOCK)
+                        WHERE ISNULL(ISLEMTIPI,1)=1
                         GROUP BY KASAADI", vegaDb, firma);
                     try
                     {
@@ -1353,7 +1400,7 @@ ORDER BY Kod;", vegaDb, firma, donem, dateClauseVegaBanka);
     LEFT JOIN [{0}]..[Users] us WITH (NOLOCK) ON us.Id = p.UserId
     LEFT JOIN [{0}]..[DocumentKinds] dk WITH (NOLOCK) ON dk.Id = p.DocumentKindId
     LEFT JOIN [{0}]..[CurrencyUnits] cu WITH (NOLOCK) ON cu.Id = pd.CurrencyUnitId
-    WHERE pd.PaymentType IN (5,6,7,8)
+    WHERE pd.PaymentType IN (5,6,7,8,25)
       AND ISNULL(pd.BankAccountId, '00000000-0000-0000-0000-000000000000') <> '00000000-0000-0000-0000-000000000000'
       AND ISNULL(ba.CustomerId, '00000000-0000-0000-0000-000000000000') = '00000000-0000-0000-0000-000000000000'
       {1}
@@ -1400,7 +1447,7 @@ ForzaHesap AS (
     LEFT JOIN [{4}]..[Banks] bank WITH (NOLOCK) ON bank.Id = bb.BankId
     LEFT JOIN [{4}]..[Businesses] b WITH (NOLOCK) ON b.Id = p.BusinessId
     LEFT JOIN [{4}]..[CurrencyUnits] cu WITH (NOLOCK) ON cu.Id = pd.CurrencyUnitId
-    WHERE pd.PaymentType IN (5,6,7,8)
+    WHERE pd.PaymentType IN (5,6,7,8,25)
       AND ISNULL(pd.BankAccountId, '00000000-0000-0000-0000-000000000000') <> '00000000-0000-0000-0000-000000000000'
       AND ISNULL(ba.CustomerId, '00000000-0000-0000-0000-000000000000') = '00000000-0000-0000-0000-000000000000'
       {5}
