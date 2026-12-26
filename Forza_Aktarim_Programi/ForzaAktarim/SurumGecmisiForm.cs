@@ -65,7 +65,11 @@ namespace ForzaServis
                 rtbHistory.Clear();
                 rtbHistory.Margin = new Padding(12);
 
-                EkleBaslik("SÜRÜM v2.8.11 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleBaslik("SÜRÜM v2.8.12 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleSatir("• [DÜZELTME] Açılış Devri Çift Yazım Koruması (Cari Devir + Belgeler):", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Belgeler ile Cari Devir birlikte seçildiğinde 01.01 tarihli 103/104 açılış devirlerinin 2 kez yazılması engellendi.\n");
+
+                EkleBaslik("SÜRÜM v2.8.11 (26 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
                 EkleSatir("• [DÜZELTME] Banka Devir Mükerrer Kayıt Koruması:", Color.FromArgb(30, 41, 59), true);
                 EkleSatir("    - Banka Devir (SQL) ikinci kez çalıştırıldığında aynı banka ve tarihe mükerrer devir bordrosu yazılmasını engelleyen kontrol eklendi.\n");
 

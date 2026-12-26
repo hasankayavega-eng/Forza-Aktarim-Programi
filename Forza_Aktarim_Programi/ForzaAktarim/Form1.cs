@@ -4751,7 +4751,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             string strGun = devirTarihi.ToString("yyyy-MM-dd");
             string strGunSonu = devirTarihi.ToString("yyyy-MM-dd 23:59:59");
             string tarihKosulu = belgelerAktariliyor
-                ? ("(HR.TARIH < '" + strGun + "' OR (HR.IZAHAT IN (103,104) AND HR.TARIH >= '" + strGun + "' AND HR.TARIH <= '" + strGunSonu + "'))")
+                ? ("(HR.TARIH < '" + strGun + "')")
                 : ("(HR.TARIH <= '" + strGunSonu + "')");
 
             return
