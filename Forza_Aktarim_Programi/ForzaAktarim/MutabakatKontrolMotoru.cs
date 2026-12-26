@@ -497,7 +497,7 @@ namespace TrendyolProduct
                         FROM [{0}]..[PaymentDetails] pd WITH (NOLOCK)
                         LEFT JOIN [{0}]..[Payments] p WITH (NOLOCK) ON p.Id = pd.PaymentId AND p.Status = 1
                         LEFT JOIN [{0}]..[DocumentTypes] dot WITH (NOLOCK) ON dot.Id = p.DocumentTypeId AND dot.Status = 1
-                        LEFT JOIN [{0}]..[Customers] cr WITH (NOLOCK) ON cr.Id = pd.CustomerId AND cr.Status = 1
+                        LEFT JOIN [{0}]..[Customers] cr WITH (NOLOCK) ON cr.Id = pd.CustomerId
                         LEFT JOIN [{0}]..[BankAccounts] ba WITH (NOLOCK) ON ba.Id = pd.BankAccountId
                         LEFT JOIN [{0}]..[BankBranches] bb WITH (NOLOCK) ON bb.Id = ba.BankBranchId
                         LEFT JOIN [{0}]..[Banks] bank WITH (NOLOCK) ON bank.Id = bb.BankId
@@ -1343,7 +1343,7 @@ ORDER BY Kod;", vegaDb, firma, donem, dateClauseVegaBanka);
     FROM [{0}]..[PaymentDetails] pd WITH (NOLOCK)
     LEFT JOIN [{0}]..[Payments] p WITH (NOLOCK) ON p.Id = pd.PaymentId AND p.Status = 1
     LEFT JOIN [{0}]..[DocumentTypes] dot WITH (NOLOCK) ON dot.Id = p.DocumentTypeId AND dot.Status = 1
-    LEFT JOIN [{0}]..[Customers] cr WITH (NOLOCK) ON cr.Id = pd.CustomerId AND cr.Status = 1
+    LEFT JOIN [{0}]..[Customers] cr WITH (NOLOCK) ON cr.Id = pd.CustomerId
     LEFT JOIN [{0}]..[BankAccounts] ba WITH (NOLOCK) ON ba.Id = pd.BankAccountId
     LEFT JOIN [{0}]..[BankBranches] bb WITH (NOLOCK) ON bb.Id = ba.BankBranchId
     LEFT JOIN [{0}]..[Banks] bank WITH (NOLOCK) ON bank.Id = bb.BankId
