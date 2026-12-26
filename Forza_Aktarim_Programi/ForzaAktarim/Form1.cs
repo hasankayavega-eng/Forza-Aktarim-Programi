@@ -4769,7 +4769,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                 "     ELSE 1 END AS KUR " +
                 "FROM [" + vegaDb + "]..[" + firma + donem + "TBLCARIHAREKETLERI] AS HR " +
                 "INNER JOIN [" + vegaDb + "]..[" + firma + "TBLCARI] AS CAR ON CAR.IND = HR.FIRMANO " +
-                "WHERE ISNULL(HR.FORZA,0) = 0 AND CAR.FIRMAKODU IS NOT NULL AND LTRIM(RTRIM(CAR.FIRMAKODU)) <> '' AND " + tarihKosulu + " " +
+                "WHERE CAR.FIRMAKODU IS NOT NULL AND LTRIM(RTRIM(CAR.FIRMAKODU)) <> '' AND " + tarihKosulu + " " +
                 "GROUP BY REPLACE(LTRIM(RTRIM(CAR.FIRMAKODU)),CHAR(39),''), ISNULL(CAR.FIRMAADI, CAR.FIRMAKODU), " +
                 "CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('','TL','TRY','TRL') THEN 'TL' " +
                 "     WHEN UPPER(LTRIM(RTRIM(ISNULL(HR.PARABIRIMI,'TL')))) IN ('$','USD','DOLAR') THEN '$' " +

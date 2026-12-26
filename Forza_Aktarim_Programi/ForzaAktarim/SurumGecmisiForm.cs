@@ -65,7 +65,11 @@ namespace ForzaServis
                 rtbHistory.Clear();
                 rtbHistory.Margin = new Padding(12);
 
-                EkleBaslik("SÜRÜM v2.8.8 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleBaslik("SÜRÜM v2.8.9 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleSatir("• [DÜZELTME] Cari Devir Bakiye Hesaplama (FORZA=0 Filtresi Kaldırıldı):", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - CariDevirSorgusuOlustur içindeki FORZA=0 filtresi kaldırılarak hem Doğrudan SQL hem Web API modunda seçilen Devir Tarihine kadar gerçek net cari bakiyenin aktarılması sağlandı.\n");
+
+                EkleBaslik("SÜRÜM v2.8.8 (26 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
                 EkleSatir("• [DÜZELTME] Tüm Modüllerde Seçili Forza Firma (BusinessId) Standardı:", Color.FromArgb(30, 41, 59), true);
                 EkleSatir("    - Stok Devir, Cari Devir, SeriNumaralar Devir, Belgeler ve Banka/Kasa modüllerinin tamamı artık ekranda seçili Forza Firma'ya yazar.");
                 EkleSatir("• [DÜZELTME] Stok Devir Şube (BranchId='Hata') ve SeriNo Doğrudan Okuma:", Color.FromArgb(30, 41, 59), true);
