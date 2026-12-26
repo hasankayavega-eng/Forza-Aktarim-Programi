@@ -65,7 +65,14 @@ namespace ForzaServis
                 rtbHistory.Clear();
                 rtbHistory.Margin = new Padding(12);
 
-                EkleBaslik("SÜRÜM v2.8.7 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleBaslik("SÜRÜM v2.8.8 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleSatir("• [DÜZELTME] Tüm Modüllerde Seçili Forza Firma (BusinessId) Standardı:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Stok Devir, Cari Devir, SeriNumaralar Devir, Belgeler ve Banka/Kasa modüllerinin tamamı artık ekranda seçili Forza Firma'ya yazar.");
+                EkleSatir("• [DÜZELTME] Stok Devir Şube (BranchId='Hata') ve SeriNo Doğrudan Okuma:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - BusinessBranches boş döndüğünde oluşan BranchId='Hata' sorunu giderildi.");
+                EkleSatir("    - SeriNumaralar Devir artık view'a ihtiyaç duymadan doğrudan TBLSERINUMARALARI tablosundan okur.\n");
+
+                EkleBaslik("SÜRÜM v2.8.7 (26 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
                 EkleSatir("• [DÜZELTME] Seri Numaraları Devir Otomatik View Oluşturma:", Color.FromArgb(30, 41, 59), true);
                 EkleSatir("    - Kaynak Vega veritabanında VSERINUMARALITICARIMALLAR view'ı bulunmadığında TBLSERINUMARALARI üzerinden otomatik oluşturulur; seri nolu stoklar (STOKTIPI=100) eksiksiz aktarılır.\n");
 

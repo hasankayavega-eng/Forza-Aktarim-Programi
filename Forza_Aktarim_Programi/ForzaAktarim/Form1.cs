@@ -2292,8 +2292,8 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             try
             {
                 String strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
-                try { SqlIslemleri.InsertUpdateDeleteYap("USE [" + comboBox2.Text + "] IF OBJECT_ID('dbo." + firma + donem + "VSERINUMARALITICARIMALLAR', 'V') IS NULL AND OBJECT_ID('dbo." + firma + donem + "TBLSERINUMARALARI', 'U') IS NOT NULL EXEC('CREATE VIEW dbo." + firma + donem + "VSERINUMARALITICARIMALLAR AS SELECT S.IND, S.SERINO, S.STOKNO, S.STOKTA, S.ACIKLAMA, S.GIRBELGETIPI AS GIRISBELGETIPI, ISNULL((SELECT TOP 1 H.DEPO FROM dbo." + firma + donem + "TBLSTOKHAREKETLERI H WHERE H.STOKNO=S.STOKNO AND H.EVRAKNO=S.GIRBELGEIND), (SELECT TOP 1 IND FROM dbo." + firma + "TBLDEPOLAR)) AS GIRISDEPOSU, ISNULL((SELECT TOP 1 H.DEPO FROM dbo." + firma + donem + "TBLSTOKHAREKETLERI H WHERE H.STOKNO=S.STOKNO AND H.EVRAKNO=S.GIRBELGEIND), (SELECT TOP 1 IND FROM dbo." + firma + "TBLDEPOLAR)) AS ALISDEPOSU FROM dbo." + firma + donem + "TBLSERINUMARALARI S')"); } catch { }
-                string _sqlkodu = "select DEPOKODU AS KOD,DEPOKODU AS DEPOADI,ISNULL(1,1) AS STATUS  from " + firma + donem + "VSERINUMARALITICARIMALLAR     AS HR LEFT JOIN " + firma + "TBLDEPOLAR AS DEP ON DEP.IND=  CASE WHEN GIRISBELGETIPI='37' THEN GIRISDEPOSU ELSE ALISDEPOSU END where STOKTA='E' GROUP BY DEPOKODU";
+                string _seriKaynak = "(SELECT S.IND, S.SERINO, S.STOKNO, S.STOKTA, S.ACIKLAMA, S.GIRBELGETIPI AS GIRISBELGETIPI, ISNULL((SELECT TOP 1 H.DEPO FROM [" + comboBox2.Text + "]..[" + firma + donem + "TBLSTOKHAREKETLERI] H WHERE H.STOKNO=S.STOKNO AND H.EVRAKNO=S.GIRBELGEIND), (SELECT TOP 1 IND FROM [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR])) AS GIRISDEPOSU, ISNULL((SELECT TOP 1 H.DEPO FROM [" + comboBox2.Text + "]..[" + firma + donem + "TBLSTOKHAREKETLERI] H WHERE H.STOKNO=S.STOKNO AND H.EVRAKNO=S.GIRBELGEIND), (SELECT TOP 1 IND FROM [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR])) AS ALISDEPOSU FROM [" + comboBox2.Text + "]..[" + firma + donem + "TBLSERINUMARALARI] S)";
+                string _sqlkodu = "select ISNULL(DEPOKODU,'MERKEZ') AS KOD,ISNULL(DEPOKODU,'MERKEZ') AS DEPOADI,ISNULL(1,1) AS STATUS  from " + _seriKaynak + " AS HR LEFT JOIN [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR] AS DEP ON DEP.IND=  CASE WHEN GIRISBELGETIPI='37' THEN GIRISDEPOSU ELSE ALISDEPOSU END where STOKTA='E' GROUP BY ISNULL(DEPOKODU,'MERKEZ')";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
                 if (dt == null || dt.Rows.Count == 0) return;
                 TirnakKacir(dt);
@@ -2326,7 +2326,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                 __forzaindmax = SqlIslemleri.TekVeriOku("SELECT Top 1 Id FROM " + comboBox1.Text + "..Documents Order By CreatedAt desc");
 
 
-                                string _sqlkoduSeri = "SELECT * FROM (select COUNT(*) AS KS, STOKKODU,HR.SERINO, DEPOKODU AS DEPOKODU,DEPOKODU AS DEPOADI,ISNULL(1,1) AS STATUS,LEFT(ISNULL(HR.ACIKLAMA,''),200),HR.STOKNO  from " + firma + donem + "VSERINUMARALITICARIMALLAR     AS HR LEFT JOIN " + firma + "TBLDEPOLAR AS DEP ON DEP.IND=  CASE WHEN GIRISBELGETIPI='37' THEN GIRISDEPOSU ELSE ALISDEPOSU END  LEFT JOIN " + firma + "TBLSTOKLAR AS ST ON ST.IND=HR.STOKNO where STOKTA='E' GROUP BY DEPOKODU,LEFT(ISNULL(HR.ACIKLAMA,''),200),HR.STOKNO,STOKKODU,HR.SERINO) AS T WHERE T.DEPOKODU='" + TanimRootClass.Succes[i].KOD + "'";
+                                string _sqlkoduSeri = "SELECT * FROM (select COUNT(*) AS KS, STOKKODU,HR.SERINO, ISNULL(DEPOKODU,'MERKEZ') AS DEPOKODU,ISNULL(DEPOKODU,'MERKEZ') AS DEPOADI,ISNULL(1,1) AS STATUS,LEFT(ISNULL(HR.ACIKLAMA,''),200) AS ACIKLAMA,HR.STOKNO  from " + _seriKaynak + " AS HR LEFT JOIN [" + comboBox2.Text + "]..[" + firma + "TBLDEPOLAR] AS DEP ON DEP.IND=  CASE WHEN GIRISBELGETIPI='37' THEN GIRISDEPOSU ELSE ALISDEPOSU END  LEFT JOIN [" + comboBox2.Text + "]..[" + firma + "TBLSTOKLAR] AS ST ON ST.IND=HR.STOKNO where STOKTA='E' GROUP BY ISNULL(DEPOKODU,'MERKEZ'),LEFT(ISNULL(HR.ACIKLAMA,''),200),HR.STOKNO,STOKKODU,HR.SERINO) AS T WHERE T.DEPOKODU='" + TanimRootClass.Succes[i].KOD + "'";
                                 DataTable dts = SqlIslemleri.VerileriTabloyaDoldur(_sqlkoduSeri);
                                 TirnakKacir(dts);
                                 string jsonStringSeri = JsonConvert.SerializeObject(dts);
@@ -6379,7 +6379,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                 __firmaind = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Businesses] WHERE Status=1");
 
                                             __subeind = SqlIslemleri.TekVeriOku("SELECT TOP 1 B.Id FROM [" + comboBox1.Text + "]..[Branches] B INNER JOIN [" + comboBox1.Text + "]..[BusinessBranches] BB ON BB.BranchId=B.Id WHERE B.Status=1 AND BB.Status=1 AND BB.BusinessId='" + __firmaind + "' ORDER BY B.Name");
-                                            if (string.IsNullOrEmpty(__subeind))
+                                            if (string.IsNullOrEmpty(__subeind) || __subeind == "Hata")
                                                 __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM [" + comboBox1.Text + "]..[Branches] WHERE Status=1");
                                             __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM [" + comboBox1.Text + "]..[Cashiers] WHERE Status=1");
                                             __userind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM [" + comboBox1.Text + "]..[Users] WHERE Status=1");
@@ -6402,7 +6402,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             }
                                             WriteLog("Stok SeriNo Devir Aktarim Başladi.", "SeriNoStokDevirLog");
                                             label8.Text = "Stok  SeriNo  Devir Aktariliyor.";
-                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                             switch (__firmaind)
                                             {
                                                 case "":
@@ -6458,7 +6458,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches where Status=1");
                                             __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Cashiers where Status=1");
                                             __userind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Users where Status=1");
-                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                             switch (__firmaind)
                                             {
                                                 case "":
@@ -6563,7 +6563,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             __subeind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Branches where Status=1");
                                             __kasaind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Cashiers where Status=1");
                                             __userind = SqlIslemleri.TekVeriOku("SELECT MIN(Id) FROM " + comboBox1.Text + "..Users where Status=1");
-                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                             switch (__firmaind)
                                             {
                                                 case "":
@@ -6686,7 +6686,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                 WriteLog("Cari Devir API Aktarim Bitti.", "CariDevirLog");
                                                 break;
                                             }
-                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                             switch (__firmaind)
                                             {
                                                 case "":
@@ -6754,7 +6754,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             SqlIslemleri.InsertUpdateDeleteYap("use " + comboBox2.Text + " IF COL_LENGTH('" + firma + Donem + "TBLSENETCIKIS', 'TAKIPNO') IS  NULL BEGIN ALTER TABLE " + firma + Donem + "TBLSENETCIKIS ADD TAKIPNO NVARCHAR(10)     END");
 
 
-                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                             switch (__firmaind)
                                             {
                                                 case "":
@@ -6808,7 +6808,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                                 WriteLog("Banka Hareketleri API Aktarim Bitti.", "BankaHareketLog");
                                                 break;
                                             }
-                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                            __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                             switch (__firmaind)
                                             {
                                                 case "":
@@ -6865,7 +6865,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             {
 
                                                 WriteLog("Cek Devir Aktarim Başladi.", "CariEvrakDevirBelgesi");
-                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                                 switch (__firmaind)
                                                 {
                                                     case "":
@@ -6919,7 +6919,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
 
 
                                                 WriteLog("Senet Devir Aktarim Başladi.", "CariEvrakDevirBelgesi");
-                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                                 switch (__firmaind)
                                                 {
                                                     case "":
@@ -6977,7 +6977,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                                             {
 
                                                 WriteLog("Visa Devir Aktarim Başladi.", "CariEvrakDevirBelgesi");
-                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + words[0].ToString() + "'");
+                                                __firmaind = SqlIslemleri.TekVeriOku("SELECT Max(Id) FROM " + comboBox1.Text + "..[Businesses] WHERE  [Code]='" + comboBox5.Text + "' OR [Name]='" + comboBox5.Text + "'");
                                                 switch (__firmaind)
                                                 {
                                                     case "":
