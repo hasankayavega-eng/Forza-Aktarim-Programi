@@ -65,7 +65,11 @@ namespace ForzaServis
                 rtbHistory.Clear();
                 rtbHistory.Margin = new Padding(12);
 
-                EkleBaslik("SÜRÜM v2.8.10 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleBaslik("SÜRÜM v2.8.11 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleSatir("• [DÜZELTME] Banka Devir Mükerrer Kayıt Koruması:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Banka Devir (SQL) ikinci kez çalıştırıldığında aynı banka ve tarihe mükerrer devir bordrosu yazılmasını engelleyen kontrol eklendi.\n");
+
+                EkleBaslik("SÜRÜM v2.8.10 (26 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
                 EkleSatir("• [DÜZELTME] SeriNumaralar Devir & Mutabakat Kontrol:", Color.FromArgb(30, 41, 59), true);
                 EkleSatir("    - SeriNumaralar Devir ön kontrolü TBLSERINUMARALARI tablosuna ve H.LN=S.GIRBELGEIND bağlantısına geçirildi; seri nolu tüm stoklar eksiksiz aktarılır.");
                 EkleSatir("    - Mutabakat Kontrol cari sorgusundaki cr.Status=1 kısıtı kaldırılarak DEVİR/PEŞİN gibi pasif carilerin de doğru eşleşmesi sağlandı.\n");
