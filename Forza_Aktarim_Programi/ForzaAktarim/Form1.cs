@@ -2292,8 +2292,10 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
             try
             {
                 String strStartDate = Convert.ToDateTime(this.dateTimePicker1.Value).ToString("yyyy-MM-dd");
+                try { SqlIslemleri.InsertUpdateDeleteYap("USE [" + comboBox2.Text + "] IF OBJECT_ID('dbo." + firma + donem + "VSERINUMARALITICARIMALLAR', 'V') IS NULL AND OBJECT_ID('dbo." + firma + donem + "TBLSERINUMARALARI', 'U') IS NOT NULL EXEC('CREATE VIEW dbo." + firma + donem + "VSERINUMARALITICARIMALLAR AS SELECT S.IND, S.SERINO, S.STOKNO, S.STOKTA, S.ACIKLAMA, S.GIRBELGETIPI AS GIRISBELGETIPI, ISNULL((SELECT TOP 1 H.DEPO FROM dbo." + firma + donem + "TBLSTOKHAREKETLERI H WHERE H.STOKNO=S.STOKNO AND H.EVRAKNO=S.GIRBELGEIND), (SELECT TOP 1 IND FROM dbo." + firma + "TBLDEPOLAR)) AS GIRISDEPOSU, ISNULL((SELECT TOP 1 H.DEPO FROM dbo." + firma + donem + "TBLSTOKHAREKETLERI H WHERE H.STOKNO=S.STOKNO AND H.EVRAKNO=S.GIRBELGEIND), (SELECT TOP 1 IND FROM dbo." + firma + "TBLDEPOLAR)) AS ALISDEPOSU FROM dbo." + firma + donem + "TBLSERINUMARALARI S')"); } catch { }
                 string _sqlkodu = "select DEPOKODU AS KOD,DEPOKODU AS DEPOADI,ISNULL(1,1) AS STATUS  from " + firma + donem + "VSERINUMARALITICARIMALLAR     AS HR LEFT JOIN " + firma + "TBLDEPOLAR AS DEP ON DEP.IND=  CASE WHEN GIRISBELGETIPI='37' THEN GIRISDEPOSU ELSE ALISDEPOSU END where STOKTA='E' GROUP BY DEPOKODU";
                 DataTable dt = SqlIslemleri.VerileriTabloyaDoldur(_sqlkodu);
+                if (dt == null || dt.Rows.Count == 0) return;
                 TirnakKacir(dt);
                 string jsonString = JsonConvert.SerializeObject(dt);
                 jsonString = jsonString.ToString();
