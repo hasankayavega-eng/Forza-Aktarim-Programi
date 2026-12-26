@@ -65,7 +65,11 @@ namespace ForzaServis
                 rtbHistory.Clear();
                 rtbHistory.Margin = new Padding(12);
 
-                EkleBaslik("SÜRÜM v2.8.4 (25 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleBaslik("SÜRÜM v2.8.5 (26 Aralık 2026) - GÜNCEL SÜRÜM", Color.FromArgb(16, 185, 129), 11F, true);
+                EkleSatir("• [DÜZELTME] Stok Devir ve Cari Devir Cari Eşleştirme:", Color.FromArgb(30, 41, 59), true);
+                EkleSatir("    - Stok Devir ('DEVİR' carisi) ve Cari Devir (Customers) sorgularındaki Status=1 şartı kaldırılarak pasif/arşiv carilerin de sorunsuz eşleşmesi sağlandı.\n");
+
+                EkleBaslik("SÜRÜM v2.8.4 (25 Aralık 2026)", Color.FromArgb(79, 70, 229), 10.5F, true);
                 EkleSatir("• [YENİ] Bağımsız Windows Servisi (ForzaAktarimService.exe):", Color.FromArgb(30, 41, 59), true);
                 EkleSatir("    - Otomatik Aktarım Servisi artık gerçek bir Windows Hizmeti (services.msc -> ForzaAktarimService) olarak 7/24 bağımsız çalışır.");
                 EkleSatir("    - Görevler ana ekrana hiç dokunmadan gizli arka plan süreci (--otogorev) olarak yürütülür; ana ekran asla donmaz.");

@@ -2084,7 +2084,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                     return;
                 }
 
-                string devirCariId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Customers] WHERE Status=1 AND ([CustomerNumber]='DEVİR' OR [CustomerNumber]='DEVIR' OR [Name]='DEVİR')");
+                string devirCariId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Customers] WHERE ([CustomerNumber]='DEVİR' OR [CustomerNumber]='DEVIR' OR [Name]='DEVİR')");
                 string devirCariAdiSql = "NULL";
                 if (string.IsNullOrEmpty(devirCariId))
                 {
@@ -4874,7 +4874,7 @@ SELECT name AS ACIKLAMA, database_id AS IND FROM @dbsV ORDER BY name;";
                             break;
                     }
 
-                    string musteriId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Customers] WHERE Status=1 AND [CustomerNumber]='" + cariKod + "'");
+                    string musteriId = SqlIslemleri.TekVeriOku("SELECT TOP 1 Id FROM [" + comboBox1.Text + "]..[Customers] WHERE [CustomerNumber]='" + cariKod + "'");
                     if (string.IsNullOrEmpty(musteriId))
                     {
                         bulunamayanCari++;

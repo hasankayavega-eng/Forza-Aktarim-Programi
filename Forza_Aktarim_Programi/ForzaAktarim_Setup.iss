@@ -3,7 +3,7 @@
 ; =====================================================================
 
 #define MyAppName "Forza Aktarım Programı"
-#define MyAppVersion "2.8.4"
+#define MyAppVersion "2.8.5"
 #define MyAppPublisher "Vega Yazılım / Forza"
 #define MyAppExeName "ForzaAktarimProgrami.exe"
 #define MyAppIcon "forza_solmenu_ust_icon.d80cc44d.ico"
